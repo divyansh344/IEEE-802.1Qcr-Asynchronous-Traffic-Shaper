@@ -1,0 +1,405 @@
+%% =====================================================================
+%%  Research Project I (EE 4095) -- IEEE 802.1Qcr Asynchronous Traffic Shaper for Time-Sensitive Networking Based on FPGA
+%%  Layout follows the departmental sample report:
+%%    article class, 12 pt, Times, A4, numbered sections (\Large bold),
+%%    subsections (\large bold), "Figure n:" captions.
+%%  Compile with pdflatex (run twice for the table of contents).
+%%
+%%  Files to upload to Overleaf next to this .tex file (or in the folders below):
+%%    nitrkl_logo.png                       institute logo
+%%    report_figures/ats_block_diagram.png  architecture block diagram
+%%    sim_images/sim_image_1.jpeg           simulation result table (Vivado xsim)
+%%    sim_images/sim_image_2.jpeg           flow configuration log (Vivado xsim)
+%% =====================================================================
+\documentclass[12pt,a4paper]{article}
+
+%% ---------------- page, font and spacing ----------------
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{newtxtext,newtxmath}          % Times New Roman
+\usepackage{setspace}
+\setstretch{1.5}
+\setlength{\parskip}{0.3em}
+\emergencystretch=2em
+
+%% ---------------- packages ----------------
+\usepackage{amsmath}
+\usepackage{graphicx}
+\graphicspath{{./}{report_figures/}{sim_images/}}
+\usepackage{booktabs}
+\usepackage{array}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\usepackage{float}
+\usepackage{caption}
+\captionsetup{font=normalsize,labelsep=colon}
+\usepackage{subcaption}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\usepackage{tocloft}
+\renewcommand{\cftsecleader}{\hfill}      % no dots for sections, as in the sample
+\setcounter{tocdepth}{1}                  % only sections in the contents (keeps it short)
+\usepackage[hidelinks]{hyperref}
+
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\us}{\,$\mu$s}
+
+\begin{document}
+
+%% =====================================================================
+%%  TITLE PAGE
+%% =====================================================================
+\begin{titlepage}
+\begin{center}
+\vspace*{1.2cm}
+{\large\bfseries IEEE 802.1Qcr ASYNCHRONOUS TRAFFIC SHAPER\\
+FOR TIME-SENSITIVE NETWORKING BASED ON FPGA}
+
+\vspace{1.2cm}
+\IfFileExists{nitrkl_logo.png}{\includegraphics[width=0.22\textwidth]{nitrkl_logo.png}}%
+{\fbox{\parbox[c][3.5cm][c]{3.5cm}{\centering Institute\\Logo}}}
+
+\vspace{1.2cm}
+{\large\bfseries NATIONAL INSTITUTE OF TECHNOLOGY ROURKELA}\\[0.3cm]
+{\small\bfseries DEPARTMENT OF ELECTRICAL ENGINEERING}
+
+\vspace{1.2cm}
+{\bfseries Research Project I}\\[0.15cm]
+EE 4095
+
+\vspace{1.2cm}
+{\bfseries Submitted by}\\[0.3cm]
+\begin{tabular}{@{}ll@{}}
+Manjeet Marandi    & 123EE0296\\
+Divyansh Tripathi  & 123EE0344\\
+\end{tabular}
+
+\vspace{1.0cm}
+{\bfseries Under the Guidance of}\\[0.3cm]
+Prof. Suman Kumar Dey
+
+\vspace{1.4cm}
+Academic Year 2026--27
+\end{center}
+\end{titlepage}
+
+\pagenumbering{arabic}
+\setcounter{page}{1}
+
+%% =====================================================================
+%%  ABSTRACT, CONTENTS
+%% =====================================================================
+\section*{Acknowledgement}
+We would like to express our sincere gratitude to our project supervisor, Prof. Suman Kumar Dey for his
+guidance and support throughout this work. We also thank the Department of Electrical Engineering,
+NIT Rourkela, for providing the facilities and academic environment required to carry out this project.
+
+\section*{Abstract}
+This report presents the Verilog design and simulation of an Asynchronous Traffic Shaper (ATS) as
+defined in IEEE 802.1Qcr for Time-Sensitive Networking. One egress port with 16 flows, 8 scheduler
+groups and 4 traffic classes was built from six modules: a timer, an ingress stage, the ATS
+scheduler, per-class FIFO queues and a strict-priority transmission selector. A self-checking
+testbench with five test cases (22 frames) was run in Vivado 2022.1, and all 22 frames matched
+their hand-calculated results.
+
+\tableofcontents
+\clearpage
+
+%% =====================================================================
+\section{Introduction}
+%% =====================================================================
+Standard Ethernet forwards frames on a best-effort basis: a frame that arrives at a busy port
+simply waits in a queue, and the waiting time depends on how much other traffic is present. This
+is acceptable for file transfer or web traffic, but not for control loops in industrial automation
+or in-vehicle networks, where a frame that arrives too late is as bad as a lost frame. The IEEE
+Time-Sensitive Networking (TSN) standards add mechanisms to Ethernet bridges that bound the delay
+of such critical traffic~\cite{ieee8021q}.
+
+One of these mechanisms is the Asynchronous Traffic Shaper (ATS), standardised as IEEE
+802.1Qcr~\cite{ieee8021q}. ATS regulates every flow with a token bucket so that bursts do not
+build up as traffic passes from one bridge to the next. Unlike the time-aware shaper, it needs no
+network-wide clock synchronisation; each bridge uses only its own local clock, which is where the
+word ``asynchronous'' comes from.
+
+In this project the ATS algorithm was studied and implemented in hardware description language.
+A behavioural Verilog model of one ATS egress port was designed in Vivado, and a self-checking
+testbench was written to confirm that every decision taken by the hardware matches the decision
+predicted by the algorithm. The model is intended as a verified reference for the next stage of
+the project, in which a synthesisable version will be implemented on an FPGA board.
+
+\textbf{Objectives of this stage:}
+\begin{enumerate}
+  \item Understand the ATS eligibility-time algorithm.
+  \item Design a modular Verilog model of one ATS egress port.
+  \item Verify it in simulation against hand-calculated results.
+\end{enumerate}
+The verified model will be converted to a synthesisable FPGA design in the next stage
+
+%% =====================================================================
+\section{Literature Review and Methodology}
+%% =====================================================================
+The algorithm is taken from IEEE 802.1Q~\cite{ieee8021q}; Zhou \emph{et al.}~\cite{zhou2019}
+explain its working and variants. The FPGA designs of Zhou \emph{et al.}~\cite{zhou2020} and
+Ben Ahmed \emph{et al.}~\cite{benahmed2024} gave us the basic idea of splitting the design into a
+\emph{scheduler} (decides \emph{when} a frame may leave) and a \emph{selector} (decides
+\emph{which} frame leaves). The RTL and testbench were written by us.
+
+\textbf{Steps followed:} (1) study the algorithm with small hand examples, (2) divide the port into
+six Verilog modules, (3) write the RTL, (4) write a self-checking testbench with known arrival
+times, and (5) simulate in Vivado 2022.1 and compare with expected values. To keep things simple,
+frames are represented only by descriptors (ID, flow, class, length) and a 1~GHz clock is used so
+that one clock tick equals 1~ns.
+
+%% =====================================================================
+\section{Asynchronous Traffic Shaping}
+%% =====================================================================
+Each flow has two parameters: the \textbf{Committed Information Rate} (CIR, $r$) and the
+\textbf{Committed Burst Size} (CBS, $b$). Think of a bucket that holds at most $b$ bytes of tokens
+and is refilled at rate $r$. A frame of $L$ bytes can be sent only if $L$ tokens are available,
+and sending it removes $L$ tokens. So an idle flow can send a burst of up to $b$ bytes at once,
+and after that it is limited to rate $r$:
+\begin{equation}
+  \text{bytes sent in time } \Delta \;\le\; b + r\,\Delta .
+  \label{eq:bucket}
+\end{equation}
+
+Instead of a token counter, the standard stores one timestamp per flow, the
+\textbf{BucketEmptyTime} $T_{\text{BE}}$ (the time when the bucket was empty). Tokens at time $t$
+are then simply $\min\big(b,\,(t - T_{\text{BE}})\,r\big)$. When a frame arrives, its
+\textbf{eligibility time} (earliest allowed transmit time) is found using Algorithm~\ref{alg:ats}.
+
+\begin{algorithm}[H]
+\caption{Eligibility time computation for a frame of length $L$ arriving at $T_{\text{arr}}$}\label{alg:ats}
+\begin{algorithmic}[1]
+\State $D_{\text{LR}} \gets L/r$ \Comment{LengthRecoveryDuration}
+\State $D_{\text{EF}} \gets b/r$ \Comment{EmptyToFullDuration}
+\State $T_{\text{SE}} \gets T_{\text{BE}} + D_{\text{LR}}$ \Comment{SchedulerEligibilityTime}
+\State $T_{\text{BF}} \gets T_{\text{BE}} + D_{\text{EF}}$ \Comment{BucketFullTime}
+\State $T_{\text{E}} \gets \max(T_{\text{arr}},\, T_{\text{GE}},\, T_{\text{SE}})$ \Comment{EligibilityTime}
+\If{$T_{\text{E}} - T_{\text{arr}} \le \text{MaxResidenceTime}$}
+  \State $T_{\text{GE}} \gets T_{\text{E}}$ \Comment{GroupEligibilityTime}
+  \If{$T_{\text{E}} < T_{\text{BF}}$}
+     \State $T_{\text{BE}} \gets T_{\text{SE}}$
+  \Else
+     \State $T_{\text{BE}} \gets T_{\text{SE}} + (T_{\text{E}} - T_{\text{BF}})$ \Comment{bucket was full: excess tokens lost}
+  \EndIf
+  \State assign $T_{\text{E}}$ to the frame
+\Else
+  \State discard the frame
+\EndIf
+\end{algorithmic}
+\end{algorithm}
+
+In line~5, a frame cannot leave before it arrives ($T_{\text{arr}}$), before its flow has enough
+tokens ($T_{\text{SE}}$), or before the previous frame of its \emph{scheduler group}
+($T_{\text{GE}}$). Flows in the same group share one queue, so $T_{\text{GE}}$ keeps that queue in
+order. If a frame would wait longer than MaxResidenceTime it is dropped without changing any state.
+After shaping, the highest-priority class with an eligible frame is sent (strict priority), and a
+frame already on the wire is never interrupted.
+
+%% =====================================================================
+\section{RTL Design}
+%% =====================================================================
+The design has 16 flows, 8 scheduler groups and 4 traffic classes (classes 3 and 2 are ATS-shaped,
+classes 1 and 0 are not). As shown in Figure~\ref{fig:arch}, a frame is time-stamped at ingress,
+the scheduler gives it an eligibility time (or drops it), it is stored in the queue of its class,
+and the selector sends the highest-priority eligible frame when the link is free. All blocks use
+the common time \code{now\_ns} from the timer.
+
+\begin{figure}[H]
+\centering
+\makebox[\textwidth][c]{\includegraphics[width=1.15\textwidth]{ats_block_diagram.png}}
+\caption{Architecture of the implemented ATS egress port (\code{ats\_top}).}
+\label{fig:arch}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Verilog modules of the design.}\label{tab:modules}
+\begin{tabular}{@{}P{3.2cm}P{12.0cm}@{}}
+\toprule
+\textbf{Module} & \textbf{Function}\\
+\midrule
+\code{ats\_timer}      & 64-bit local time counter \code{now\_ns} (1~ns per clock in simulation).\\
+\code{ats\_ingress}    & Registers the incoming frame descriptor and stamps its arrival time.\\
+\code{ats\_scheduler}  & Stores per-flow settings and state, runs Algorithm~\ref{alg:ats}, drops late frames.\\
+\code{ats\_sync\_fifo} & Descriptor queue (depth 32), one per traffic class.\\
+\code{ats\_tx\_select} & Checks eligibility, picks highest-priority class, models a 1~Gbit/s link.\\
+\code{ats\_top}        & Connects all blocks; keeps transmit, drop and overflow counters.\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Scheduler implementation.} The CIR is stored in Mbit/s, and one byte at $R$~Mbit/s takes
+$8000/R$~ns, so the durations in nanoseconds are
+\begin{equation}
+  D_{\text{LR}} = \frac{8000\,L}{\text{CIR}}, \qquad
+  D_{\text{EF}} = \frac{8000\,\text{CBS}}{\text{CIR}} .
+  \label{eq:dur}
+\end{equation}
+For example, at 100~Mbit/s a 1000-byte frame needs 80\us{} of tokens. All times are signed, so a
+flow can start with a full bucket by setting $T_{\text{BE}} = \text{now} - D_{\text{EF}}$. The
+selector keeps the link busy for $8000\,L/R_{\text{link}}$~ns (8\us{} for 1000~B at 1~Gbit/s). A
+frame that is eligible on arrival starts transmission 3 clock cycles (3~ns) later because of the
+three register stages.
+
+%% =====================================================================
+\section{Simulation and Verification}
+%% =====================================================================
+The testbench \code{tb\_ats\_top} uses helper tasks to configure flows, send a frame at an exact
+time and store its expected result. At the end it compares every frame with its expected value and
+prints a PASS/FAIL table. A frame passes if its eligibility time matches exactly and it starts
+within 3~ns of the expected time; a frame expected to be dropped must never be transmitted. The
+configured flows are shown in Figure~\ref{fig:cfg} and Table~\ref{tab:flows}; all buckets start
+full.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{sim_image_2.jpeg}
+\caption{Flow configuration printed by the testbench in the Vivado Tcl console.}
+\label{fig:cfg}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Flows used in the testbench.}\label{tab:flows}
+\begin{tabular}{@{}cccccP{3.6cm}@{}}
+\toprule
+\textbf{Flow} & \textbf{Class} & \textbf{CIR (Mbit/s)} & \textbf{CBS (B)} & \textbf{MaxRes. ($\mu$s)} & \textbf{Group / used in}\\
+\midrule
+0     & 3 & 100 & 1500 & 1000 & Group 0 / Tests 1, 5\\
+4, 5  & 2 & 100 & 1500 & 1000 & Group 2 / Test 2\\
+7     & 3 & 100 & 1500 & 50   & Group 4 / Test 3\\
+8     & 3 & 200 & 1500 & 1000 & Group 5 / Test 4\\
+1, 9, 10 & 0, 1 & -- & -- & -- & Not shaped / Tests 1, 4\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%% =====================================================================
+\section{Results and Discussion}
+%% =====================================================================
+Figure~\ref{fig:results} shows the simulation output (times in $\mu$s). 20 frames were
+transmitted, 2 were dropped, no queue overflowed and all 22 checks passed.
+Table~\ref{tab:summary} summarises the five tests.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{sim_image_1.jpeg}
+\caption{Per-frame results of the self-checking testbench (Vivado 2022.1 xsim).}
+\label{fig:results}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Test cases and results.}\label{tab:summary}
+\begin{tabular}{@{}cP{4.4cm}P{7.6cm}c@{}}
+\toprule
+\textbf{Test} & \textbf{Feature checked} & \textbf{Observed result} & \textbf{Result}\\
+\midrule
+1 & Token-bucket shaping & Frames of flow 0 eligible at 100, 140, 220, 300\us; unshaped frame 5 not delayed & PASS\\
+2 & Scheduler group order & Frame 8 waits for group, eligible at 440\us, sent at 448\us & PASS\\
+3 & MaxResidenceTime drop & Frames 11, 12 dropped; frame 13 held only 20\us & PASS\\
+4 & Strict priority, busy link & After frame 14: classes 3, 1, 0 sent at 812, 824, 832\us & PASS\\
+5 & Burst after idle & Three frames at line rate, then 1040 and 1080\us & PASS\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Test 1 -- Shaping.} Flow 0 (100~Mbit/s) starts with 1500~B of tokens. Frame 1 (1000~B)
+leaves at once, leaving 500~B. Frame 2 must wait until 1000~B are collected (140\us), and frames 3
+and 4 are then spaced by 80\us{} (Figure~\ref{fig:tokens}). The unshaped class-0 frame 5 is sent
+immediately, showing that shaping one flow does not block other classes.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.8\textwidth, height=5.5cm, xlabel={Time ($\mu$s)}, ylabel={Tokens in bucket (B)},
+  xmin=90, xmax=440, ymin=0, ymax=1700, grid=both, legend pos=south east, legend style={font=\small}]
+\addplot[thick, blue] coordinates {(90,1500)(100,1500)(100,500)(140,1000)(140,0)(220,1000)(220,0)
+  (300,1000)(300,0)(420,1500)(440,1500)};
+\addlegendentry{Tokens of flow 0}
+\addplot[thick, dashed, red] coordinates {(90,1000)(440,1000)};
+\addlegendentry{Frame length 1000 B}
+\addplot[only marks, mark=*, mark size=2.2pt, black] coordinates {(100,1500)(140,1000)(220,1000)(300,1000)};
+\addlegendentry{Frame eligible}
+\end{axis}
+\end{tikzpicture}
+\caption{Token level of flow 0 during Test 1 (CIR 100~Mbit/s, CBS 1500~B).}
+\label{fig:tokens}
+\end{figure}
+
+\textbf{Test 2 -- Scheduler group.} Flows 4 and 5 share group 2. Frame 8 (flow 5) has enough tokens
+to leave at 416\us, but it waits until 440\us{} so that it does not overtake frame 7 of the same
+group.
+
+\textbf{Test 3 -- MaxResidenceTime.} With a 50\us{} limit, frames 11 and 12 would wait 104 and
+96\us, so both are dropped. Frame 13 waits only 20\us, which proves that dropped frames did not
+use up any tokens.
+
+\textbf{Test 4 -- Strict priority.} Frames 15, 16 and 17 arrive while 1500-byte frame 14 is on the
+wire. When the link is free they are sent in priority order (17, 16, 15). Frame 17 still waits
+about 6\us{} because a frame on the wire is never interrupted.
+
+\textbf{Test 5 -- Burst after idle.} After being idle, flow 0 has a full bucket again. Three
+500-byte frames pass at line rate, and the next two are held to the CIR. Figure~\ref{fig:burst}
+shows that the released bytes never cross the bound of Eq.~(\ref{eq:bucket}).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.8\textwidth, height=5.5cm, xlabel={Time ($\mu$s)}, ylabel={Cumulative bytes},
+  xmin=995, xmax=1090, ymin=0, ymax=3000, grid=both, legend pos=south east, legend style={font=\small}]
+\addplot[thick, gray, dashed, domain=1000:1090] {1500 + 12.5*(x-1000)};
+\addlegendentry{Bound $b + r\,(t-1000)$}
+\addplot[thick, orange, const plot, mark=square*, mark size=1.6pt] coordinates
+  {(1000,500)(1004,1000)(1008,1500)(1012,2000)(1016,2500)(1090,2500)};
+\addlegendentry{Offered (arrivals)}
+\addplot[thick, blue, const plot, mark=*, mark size=1.8pt] coordinates
+  {(1000,500)(1004,1000)(1008,1500)(1040,2000)(1080,2500)(1090,2500)};
+\addlegendentry{Released (eligible)}
+\end{axis}
+\end{tikzpicture}
+\caption{Cumulative bytes of flow 0 during Test 5 compared with the token-bucket bound.}
+\label{fig:burst}
+\end{figure}
+
+%% =====================================================================
+\section{Conclusion and Future Work}
+%% =====================================================================
+An IEEE 802.1Qcr Asynchronous Traffic Shaper for one egress port was designed in Verilog and
+verified in Vivado 2022.1. All 22 test frames behaved exactly as predicted by the algorithm,
+covering rate shaping, burst handling, scheduler-group ordering, residence-time drops and strict
+priority.
+
+\textbf{Future work:} make the design synthesisable (replace the divisions in Eq.~(\ref{eq:dur})
+with precomputed constants and pipeline the scheduler), run it at a real FPGA clock
+(e.g.\ 125~MHz), add an AXI4-Stream data path, and measure resource usage and latency on an FPGA
+board.
+
+%% =====================================================================
+%%  REFERENCES
+%% =====================================================================
+\begin{thebibliography}{9}
+\addcontentsline{toc}{section}{References}
+\bibitem{ieee8021q}
+\emph{IEEE Standard for Local and Metropolitan Area Networks---Bridges and Bridged Networks},
+IEEE Std 802.1Q-2022, 2022 (incorporating IEEE 802.1Qcr-2020, Asynchronous Traffic Shaping).
+
+\bibitem{zhou2019}
+Z. Zhou, M. S. Berger, S. R. Ruepp, and Y. Yan, ``Insight into the IEEE 802.1Qcr asynchronous
+traffic shaping in time sensitive network,'' \emph{Advances in Science, Technology and Engineering
+Systems Journal}, vol. 4, no. 1, pp. 292--301, 2019.
+
+\bibitem{zhou2020}
+Z. Zhou, M. S. Berger, and Y. Yan, ``Mapping TSN traffic scheduling and shaping to FPGA-based
+architecture,'' \emph{IEEE Access}, vol. 8, pp. 221503--221512, 2020.
+
+\bibitem{benahmed2024}
+A. Ben Ahmed, T. Hirofuchi, and T. Fukai, ``Hardware design and evaluation of an FPGA-based network
+switch supporting asynchronous traffic shaping for time sensitive networking,'' \emph{IEEE Access},
+2024, doi: 10.1109/ACCESS.2024.3451448.
+\end{thebibliography}
+
+\end{document}

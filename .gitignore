@@ -1,0 +1,20 @@
+# Vivado temporary files, caches, and run artifacts
+*.cache/
+*.hw/
+*.ip_user_files/
+*.sim/
+*.runs/
+.Xil/
+
+# Vivado logs, journals, and status files
+*.jou
+*.log
+*.str
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+*.tmp
+*~
+.vscode/
+.idea/
