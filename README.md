@@ -355,6 +355,7 @@ Flow 0 has been idle since 300 µs → bucket full again. Five 500 B frames, 4 �
 - **Blue (released)**: what the shaper let through.
 - **Dashed**: `1500 + 12.5·(t − 1000)` – the token-bucket arrival curve (Part 3.2).
 - Blue never exceeds the dashed line and touches it at 1040 and 1080 µs → the shaper is **exactly** as permissive as allowed, never more. This is the guarantee downstream switches rely on for latency calculation.
+- <!-- update contributor list -->
 
 ---
 
