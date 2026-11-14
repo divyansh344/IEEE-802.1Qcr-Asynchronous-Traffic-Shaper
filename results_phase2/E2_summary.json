@@ -1,0 +1,34 @@
+[
+ {
+  "cir": 100,
+  "cbs": 1500,
+  "steady_gap_ns": 80000,
+  "expected_gap_ns": 80000,
+  "burst_frames": 1,
+  "envelope_excess_bytes": 0.0,
+  "envelope_ok": true,
+  "name": "E2_cbs1500",
+  "check_ok": true,
+  "mismatches": 0,
+  "n_frames": 50,
+  "n_drop": 0,
+  "violations": {},
+  "max_arrival_dev_ns": 2532170
+ },
+ {
+  "cir": 100,
+  "cbs": 3000,
+  "steady_gap_ns": 80000,
+  "expected_gap_ns": 80000,
+  "burst_frames": 3,
+  "envelope_excess_bytes": 0.0,
+  "envelope_ok": true,
+  "name": "E2_cbs3000",
+  "check_ok": true,
+  "mismatches": 0,
+  "n_frames": 50,
+  "n_drop": 0,
+  "violations": {},
+  "max_arrival_dev_ns": 2412170
+ }
+]

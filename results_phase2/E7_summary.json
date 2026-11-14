@@ -1,0 +1,62 @@
+[
+ {
+  "seed": 1,
+  "configured_flows": 10,
+  "frames": 1000,
+  "dropped": 18,
+  "shaped_frames": 102,
+  "match_pct": 100.0,
+  "name": "E7_seed1",
+  "check_ok": true,
+  "mismatches": 0,
+  "n_frames": 1000,
+  "n_drop": 18,
+  "violations": {},
+  "max_arrival_dev_ns": 63467
+ },
+ {
+  "seed": 2,
+  "configured_flows": 13,
+  "frames": 1000,
+  "dropped": 12,
+  "shaped_frames": 185,
+  "match_pct": 100.0,
+  "name": "E7_seed2",
+  "check_ok": true,
+  "mismatches": 0,
+  "n_frames": 1000,
+  "n_drop": 12,
+  "violations": {},
+  "max_arrival_dev_ns": 12076640
+ },
+ {
+  "seed": 5,
+  "configured_flows": 14,
+  "frames": 1000,
+  "dropped": 50,
+  "shaped_frames": 409,
+  "match_pct": 100.0,
+  "name": "E7_seed5",
+  "check_ok": true,
+  "mismatches": 0,
+  "n_frames": 1000,
+  "n_drop": 50,
+  "violations": {},
+  "max_arrival_dev_ns": 1568696
+ },
+ {
+  "seed": 13,
+  "configured_flows": 13,
+  "frames": 1000,
+  "dropped": 165,
+  "shaped_frames": 319,
+  "match_pct": 100.0,
+  "name": "E7_seed13",
+  "check_ok": true,
+  "mismatches": 0,
+  "n_frames": 1000,
+  "n_drop": 165,
+  "violations": {},
+  "max_arrival_dev_ns": 80666
+ }
+]

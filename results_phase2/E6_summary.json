@@ -1,0 +1,127 @@
+[
+ {
+  "per_class": {
+   "0": {
+    "frames": 277,
+    "dropped": 0,
+    "latency_arr_to_start_ns": {
+     "n": 277,
+     "mean": 12627.436823104694,
+     "min": 50,
+     "p50": 7360,
+     "p99": 64790,
+     "max": 70650
+    },
+    "wait_after_eligible_ns": {
+     "n": 277,
+     "mean": 12627.436823104694,
+     "min": 50,
+     "p50": 7360,
+     "p99": 64790,
+     "max": 70650
+    },
+    "latency_arr_to_end_ns": {
+     "n": 277,
+     "mean": 18651.985559566787,
+     "min": 562,
+     "p50": 14122,
+     "p99": 70054,
+     "max": 81596
+    }
+   },
+   "1": {
+    "frames": 121,
+    "dropped": 0,
+    "latency_arr_to_start_ns": {
+     "n": 121,
+     "mean": 5044.628099173554,
+     "min": 50,
+     "p50": 2150,
+     "p99": 31590,
+     "max": 34090
+    },
+    "wait_after_eligible_ns": {
+     "n": 121,
+     "mean": 5044.628099173554,
+     "min": 50,
+     "p50": 2150,
+     "p99": 31590,
+     "max": 34090
+    },
+    "latency_arr_to_end_ns": {
+     "n": 121,
+     "mean": 11253.355371900827,
+     "min": 946,
+     "p50": 10068,
+     "p99": 34910,
+     "max": 40730
+    }
+   },
+   "2": {
+    "frames": 56,
+    "dropped": 0,
+    "latency_arr_to_start_ns": {
+     "n": 56,
+     "mean": 63874.46428571428,
+     "min": 100,
+     "p50": 44350,
+     "p99": 203310,
+     "max": 228780
+    },
+    "wait_after_eligible_ns": {
+     "n": 56,
+     "mean": 4914.285714285715,
+     "min": 10,
+     "p50": 4240,
+     "p99": 13110,
+     "max": 13140
+    },
+    "latency_arr_to_end_ns": {
+     "n": 56,
+     "mean": 71874.46428571429,
+     "min": 8100,
+     "p50": 52350,
+     "p99": 211310,
+     "max": 236780
+    }
+   },
+   "3": {
+    "frames": 362,
+    "dropped": 94,
+    "latency_arr_to_start_ns": {
+     "n": 268,
+     "mean": 240391.94029850746,
+     "min": 100,
+     "p50": 272850,
+     "p99": 306510,
+     "max": 308060
+    },
+    "wait_after_eligible_ns": {
+     "n": 268,
+     "mean": 2287.7985074626868,
+     "min": 10,
+     "p50": 1150,
+     "p99": 10100,
+     "max": 11140
+    },
+    "latency_arr_to_end_ns": {
+     "n": 268,
+     "mean": 244391.94029850746,
+     "min": 4100,
+     "p50": 276850,
+     "p99": 310510,
+     "max": 312060
+    }
+   }
+  },
+  "best_effort_not_shaped": true,
+  "link_load_mbps": 749.0216281673754,
+  "name": "E6_mixed",
+  "check_ok": true,
+  "mismatches": 0,
+  "n_frames": 816,
+  "n_drop": 94,
+  "violations": {},
+  "max_arrival_dev_ns": 6311
+ }
+]
