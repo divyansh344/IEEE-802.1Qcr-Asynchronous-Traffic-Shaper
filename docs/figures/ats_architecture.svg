@@ -1,0 +1,192 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1700" height="810" viewBox="0 0 1700 810" font-family="Arial, Helvetica, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#000"/>
+    </marker>
+    <marker id="arrowGray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#555"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="1700" height="810" fill="#ffffff"/>
+
+  <!-- ================= ats_top boundary ================= -->
+  <rect x="250" y="130" width="1190" height="615" rx="6" fill="none" stroke="#444" stroke-width="1.6" stroke-dasharray="9 6"/>
+  <text x="266" y="156" font-size="15" font-weight="bold" fill="#222">ATS Model (ats_top)</text>
+  <text x="266" y="175" font-size="12.5" fill="#444">Single egress port, 4 traffic classes, 16 flows, 8 scheduler groups</text>
+
+  <!-- ================= configuration (external) ================= -->
+  <rect x="530" y="18" width="300" height="78" rx="4" fill="#ffffff" stroke="#000" stroke-width="1.5"/>
+  <text x="680" y="44" font-size="15" font-weight="bold" text-anchor="middle">Flow Configuration</text>
+  <text x="680" y="64" font-size="12.5" text-anchor="middle">CIR, CBS, MaxResidenceTime,</text>
+  <text x="680" y="82" font-size="12.5" text-anchor="middle">scheduler group, ATS enable per class</text>
+  <line x1="680" y1="96" x2="680" y2="188" stroke="#555" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#arrowGray)"/>
+  <text x="690" y="122" font-size="12" font-family="Consolas, Courier New, monospace" fill="#333">cfg_*</text>
+
+  <!-- ================= frame arrivals (external input) ================= -->
+  <rect x="20" y="280" width="180" height="120" rx="4" fill="#ffffff" stroke="#000" stroke-width="1.5"/>
+  <text x="110" y="310" font-size="15" font-weight="bold" text-anchor="middle">Frame Arrivals</text>
+  <text x="110" y="330" font-size="12.5" text-anchor="middle" fill="#333">(testbench traffic)</text>
+  <text x="110" y="356" font-size="12.5" text-anchor="middle">descriptor:</text>
+  <text x="110" y="374" font-size="12.5" text-anchor="middle">id, flow, class, length</text>
+  <line x1="200" y1="340" x2="288" y2="340" stroke="#000" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <text x="224" y="330" font-size="12" font-family="Consolas, Courier New, monospace" fill="#222" text-anchor="middle">in_*</text>
+
+  <!-- ================= Ingress ================= -->
+  <rect x="290" y="275" width="150" height="130" rx="4" fill="#f2f2f2" stroke="#000" stroke-width="1.6"/>
+  <text x="365" y="303" font-size="15" font-weight="bold" text-anchor="middle">Ingress</text>
+  <text x="365" y="321" font-size="12" font-family="Consolas, Courier New, monospace" fill="#222" text-anchor="middle">ats_ingress</text>
+  <line x1="300" y1="332" x2="430" y2="332" stroke="#999" stroke-width="1"/>
+  <text x="365" y="354" font-size="12.5" text-anchor="middle">Stamps frame</text>
+  <text x="365" y="372" font-size="12.5" text-anchor="middle">ArrivalTime</text>
+  <text x="365" y="390" font-size="12.5" text-anchor="middle">= now_ns</text>
+
+  <!-- ingress -> scheduler -->
+  <line x1="440" y1="340" x2="538" y2="340" stroke="#000" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <text x="489" y="314" font-size="12" text-anchor="middle">descriptor +</text>
+  <text x="489" y="330" font-size="12" text-anchor="middle">ArrivalTime</text>
+
+  <!-- ================= ATS Scheduler ================= -->
+  <rect x="540" y="190" width="280" height="300" rx="4" fill="#e9eef5" stroke="#000" stroke-width="1.8"/>
+  <text x="680" y="218" font-size="16" font-weight="bold" text-anchor="middle">ATS Scheduler</text>
+  <text x="680" y="237" font-size="12" font-family="Consolas, Courier New, monospace" fill="#222" text-anchor="middle">ats_scheduler</text>
+  <line x1="552" y1="248" x2="808" y2="248" stroke="#999" stroke-width="1"/>
+  <text x="680" y="268" font-size="12.5" font-style="italic" text-anchor="middle">Token Bucket Emulation (IEEE 802.1Qcr)</text>
+
+  <rect x="558" y="280" width="244" height="40" rx="3" fill="#ffffff" stroke="#555" stroke-width="1.1"/>
+  <text x="680" y="297" font-size="12" text-anchor="middle" fill="#333">Per-flow state</text>
+  <text x="680" y="313" font-size="12.5" font-weight="bold" text-anchor="middle">BucketEmptyTime</text>
+
+  <rect x="558" y="328" width="244" height="40" rx="3" fill="#ffffff" stroke="#555" stroke-width="1.1"/>
+  <text x="680" y="345" font-size="12" text-anchor="middle" fill="#333">Per-group state</text>
+  <text x="680" y="361" font-size="12.5" font-weight="bold" text-anchor="middle">GroupEligibilityTime</text>
+
+  <text x="680" y="394" font-size="12.5" text-anchor="middle">EligibilityTime = max(ArrivalTime,</text>
+  <text x="680" y="412" font-size="12.5" text-anchor="middle">GroupEligibilityTime,</text>
+  <text x="680" y="430" font-size="12.5" text-anchor="middle">SchedulerEligibilityTime)</text>
+  <line x1="552" y1="444" x2="808" y2="444" stroke="#999" stroke-width="1"/>
+  <text x="680" y="463" font-size="12.5" text-anchor="middle">Accept if waiting time</text>
+  <text x="680" y="480" font-size="12.5" text-anchor="middle">&#8804; MaxResidenceTime</text>
+
+  <!-- drop path -->
+  <line x1="740" y1="490" x2="740" y2="548" stroke="#000" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <text x="750" y="524" font-size="12" font-style="italic">drop</text>
+  <rect x="630" y="550" width="220" height="62" rx="4" fill="#ffffff" stroke="#000" stroke-width="1.4" stroke-dasharray="4 3"/>
+  <text x="740" y="573" font-size="14" font-weight="bold" text-anchor="middle">Frame Discarded</text>
+  <text x="740" y="593" font-size="12" text-anchor="middle">waiting time &gt; MaxResidenceTime</text>
+
+  <!-- scheduler -> class demux bus -->
+  <line x1="820" y1="340" x2="930" y2="340" stroke="#000" stroke-width="1.8"/>
+  <text x="875" y="314" font-size="12" text-anchor="middle">descriptor +</text>
+  <text x="875" y="330" font-size="12" text-anchor="middle">EligibilityTime</text>
+  <line x1="930" y1="227" x2="930" y2="453" stroke="#000" stroke-width="1.8"/>
+  <circle cx="930" cy="340" r="3.5" fill="#000"/>
+  <line x1="930" y1="227" x2="958" y2="227" stroke="#000" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <line x1="930" y1="302" x2="958" y2="302" stroke="#000" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <line x1="930" y1="378" x2="958" y2="378" stroke="#000" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <line x1="930" y1="453" x2="958" y2="453" stroke="#000" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <text x="922" y="474" font-size="11.5" font-style="italic" text-anchor="end">by class</text>
+
+  <!-- ================= Per-class queues ================= -->
+  <text x="1040" y="192" font-size="13" font-weight="bold" text-anchor="middle">Per-class FIFO Queues</text>
+  <text x="1040" y="208" font-size="11.5" font-family="Consolas, Courier New, monospace" fill="#222" text-anchor="middle">ats_sync_fifo &#215; 4</text>
+
+  <!-- each queue: label box + FIFO slots -->
+  <g>
+    <rect x="960" y="212" width="160" height="30" fill="#f2f2f2" stroke="#000" stroke-width="1.4"/>
+    <line x1="1080" y1="212" x2="1080" y2="242" stroke="#000" stroke-width="1"/>
+    <line x1="1093" y1="212" x2="1093" y2="242" stroke="#000" stroke-width="1"/>
+    <line x1="1106" y1="212" x2="1106" y2="242" stroke="#000" stroke-width="1"/>
+    <text x="1020" y="232" font-size="13" font-weight="bold" text-anchor="middle">Class 3</text>
+    <text x="1020" y="257" font-size="11.5" text-anchor="middle" fill="#333">ATS shaped</text>
+  </g>
+  <g>
+    <rect x="960" y="287" width="160" height="30" fill="#f2f2f2" stroke="#000" stroke-width="1.4"/>
+    <line x1="1080" y1="287" x2="1080" y2="317" stroke="#000" stroke-width="1"/>
+    <line x1="1093" y1="287" x2="1093" y2="317" stroke="#000" stroke-width="1"/>
+    <line x1="1106" y1="287" x2="1106" y2="317" stroke="#000" stroke-width="1"/>
+    <text x="1020" y="307" font-size="13" font-weight="bold" text-anchor="middle">Class 2</text>
+    <text x="1020" y="332" font-size="11.5" text-anchor="middle" fill="#333">ATS shaped</text>
+  </g>
+  <g>
+    <rect x="960" y="363" width="160" height="30" fill="#f2f2f2" stroke="#000" stroke-width="1.4"/>
+    <line x1="1080" y1="363" x2="1080" y2="393" stroke="#000" stroke-width="1"/>
+    <line x1="1093" y1="363" x2="1093" y2="393" stroke="#000" stroke-width="1"/>
+    <line x1="1106" y1="363" x2="1106" y2="393" stroke="#000" stroke-width="1"/>
+    <text x="1020" y="383" font-size="13" font-weight="bold" text-anchor="middle">Class 1</text>
+    <text x="1020" y="408" font-size="11.5" text-anchor="middle" fill="#333">not shaped</text>
+  </g>
+  <g>
+    <rect x="960" y="438" width="160" height="30" fill="#f2f2f2" stroke="#000" stroke-width="1.4"/>
+    <line x1="1080" y1="438" x2="1080" y2="468" stroke="#000" stroke-width="1"/>
+    <line x1="1093" y1="438" x2="1093" y2="468" stroke="#000" stroke-width="1"/>
+    <line x1="1106" y1="438" x2="1106" y2="468" stroke="#000" stroke-width="1"/>
+    <text x="1020" y="458" font-size="13" font-weight="bold" text-anchor="middle">Class 0</text>
+    <text x="1020" y="483" font-size="11.5" text-anchor="middle" fill="#333">not shaped</text>
+  </g>
+
+  <!-- queues -> transmission selection -->
+  <line x1="1120" y1="227" x2="1188" y2="227" stroke="#000" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <line x1="1120" y1="302" x2="1188" y2="302" stroke="#000" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <line x1="1120" y1="378" x2="1188" y2="378" stroke="#000" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <line x1="1120" y1="453" x2="1188" y2="453" stroke="#000" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <text x="1154" y="505" font-size="11.5" font-style="italic" text-anchor="middle">head frames</text>
+
+  <!-- ================= Transmission Selection ================= -->
+  <rect x="1190" y="190" width="215" height="300" rx="4" fill="#f2f2f2" stroke="#000" stroke-width="1.6"/>
+  <text x="1297" y="216" font-size="15" font-weight="bold" text-anchor="middle">Transmission</text>
+  <text x="1297" y="234" font-size="15" font-weight="bold" text-anchor="middle">Selection</text>
+  <text x="1297" y="252" font-size="12" font-family="Consolas, Courier New, monospace" fill="#222" text-anchor="middle">ats_tx_select</text>
+  <line x1="1200" y1="263" x2="1395" y2="263" stroke="#999" stroke-width="1"/>
+  <text x="1206" y="288" font-size="12.5" font-weight="bold">1. Eligibility gate</text>
+  <text x="1220" y="306" font-size="12.5">now_ns &#8805; EligibilityTime</text>
+  <text x="1206" y="338" font-size="12.5" font-weight="bold">2. Strict priority</text>
+  <text x="1220" y="356" font-size="12.5">highest ready class first</text>
+  <text x="1206" y="388" font-size="12.5" font-weight="bold">3. Link model</text>
+  <text x="1220" y="406" font-size="12.5">1 Gbit/s egress link,</text>
+  <text x="1220" y="424" font-size="12.5">non-preemptive</text>
+  <text x="1206" y="456" font-size="12.5" font-weight="bold">4. Output timestamps</text>
+  <text x="1220" y="474" font-size="12.5">tx start / tx end</text>
+
+  <!-- tx select -> egress output -->
+  <line x1="1405" y1="340" x2="1488" y2="340" stroke="#000" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <text x="1464" y="330" font-size="12" font-family="Consolas, Courier New, monospace" fill="#222" text-anchor="middle">tx_*</text>
+
+  <!-- ================= Egress output (external) ================= -->
+  <rect x="1490" y="280" width="190" height="120" rx="4" fill="#ffffff" stroke="#000" stroke-width="1.5"/>
+  <text x="1585" y="310" font-size="15" font-weight="bold" text-anchor="middle">Shaped Output</text>
+  <text x="1585" y="330" font-size="12.5" text-anchor="middle" fill="#333">(egress port)</text>
+  <text x="1585" y="356" font-size="12.5" text-anchor="middle">id, class,</text>
+  <text x="1585" y="374" font-size="12.5" text-anchor="middle">tx start and end time</text>
+
+  <!-- ================= Statistics ================= -->
+  <rect x="960" y="550" width="210" height="62" rx="4" fill="#ffffff" stroke="#000" stroke-width="1.4"/>
+  <text x="1065" y="573" font-size="14" font-weight="bold" text-anchor="middle">Statistics Counters</text>
+  <text x="1065" y="593" font-size="12" font-family="Consolas, Courier New, monospace" fill="#222" text-anchor="middle">drop / overflow / tx count</text>
+
+  <!-- ================= Local Timer ================= -->
+  <rect x="290" y="650" width="180" height="78" rx="4" fill="#f2f2f2" stroke="#000" stroke-width="1.6"/>
+  <text x="380" y="676" font-size="15" font-weight="bold" text-anchor="middle">Local Timer</text>
+  <text x="380" y="696" font-size="12" font-family="Consolas, Courier New, monospace" fill="#222" text-anchor="middle">ats_timer</text>
+  <text x="380" y="716" font-size="11.5" text-anchor="middle" fill="#333">1 ns resolution</text>
+
+  <!-- time bus -->
+  <line x1="470" y1="687" x2="1297" y2="687" stroke="#555" stroke-width="1.6" stroke-dasharray="6 4"/>
+  <line x1="365" y1="650" x2="365" y2="407" stroke="#555" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#arrowGray)"/>
+  <line x1="580" y1="687" x2="580" y2="492" stroke="#555" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#arrowGray)"/>
+  <line x1="1297" y1="687" x2="1297" y2="492" stroke="#555" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#arrowGray)"/>
+  <circle cx="580" cy="687" r="3.5" fill="#555"/>
+  <text x="900" y="678" font-size="12.5" text-anchor="middle" fill="#333">now_ns : shared local time (no network synchronisation required)</text>
+
+  <!-- ================= Legend ================= -->
+  <line x1="270" y1="780" x2="330" y2="780" stroke="#000" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <text x="340" y="784" font-size="12.5">frame descriptor path</text>
+  <line x1="520" y1="780" x2="580" y2="780" stroke="#555" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#arrowGray)"/>
+  <text x="590" y="784" font-size="12.5">time / configuration</text>
+  <rect x="770" y="771" width="26" height="17" fill="#e9eef5" stroke="#000" stroke-width="1.2"/>
+  <text x="806" y="784" font-size="12.5">802.1Qcr shaping core</text>
+  <rect x="990" y="771" width="26" height="17" fill="#f2f2f2" stroke="#000" stroke-width="1.2"/>
+  <text x="1026" y="784" font-size="12.5">Verilog module</text>
+  <rect x="1170" y="771" width="26" height="17" fill="#ffffff" stroke="#000" stroke-width="1.2"/>
+  <text x="1206" y="784" font-size="12.5">external / testbench</text>
+</svg>

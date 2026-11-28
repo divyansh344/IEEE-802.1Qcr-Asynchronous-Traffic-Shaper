@@ -1,20 +1,44 @@
-# Vivado temporary files, caches, and run artifacts
-*.cache/
-*.hw/
-*.ip_user_files/
-*.sim/
-*.runs/
-.Xil/
-
-# Vivado logs, journals, and status files
+# Vivado / Xilinx generated files
 *.jou
 *.log
 *.str
+*.dcp
+*.bit
+*.bin
+*.ltx
+*.xsa
+*.hdf
+.Xil/
+*.cache/
+*.hw/
+*.ip_user_files/
+*.runs/
+*.sim/
+*.gen/
+*.srcs/utils_1/
 
-# OS and editor files
+# Simulation artifacts (Icarus Verilog / Verilator / GTKWave)
+*.vvp
+*.vcd
+*.fst
+*.ghw
+simv*
+csrc/
+obj_dir/
+xsim.dir/
+webtalk*
+
+# Python / Jupyter
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.pytest_cache/
+venv/
+.venv/
+results_mock/
+
+# OS / Editor
 .DS_Store
 Thumbs.db
-*.tmp
-*~
 .vscode/
-.idea/
+.claude/

@@ -1,0 +1,41 @@
+name: RTL & SW Verification CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  verify:
+    name: Icarus Verilog RTL Sims & Python Golden Model
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Icarus Verilog and Python dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y iverilog
+          python3 -m pip install --upgrade pip
+          pip install numpy
+
+      - name: Verify synthesizable ATS core RTL (sim_core)
+        run: make sim_core
+
+      - name: Verify AXI4-Lite / AXI4-Stream IP wrapper RTL (sim_axi)
+        run: make sim_axi
+
+      - name: Verify Phase 1 behavioral reference model (sim_behav)
+        run: make sim_behav
+
+      - name: Verify Python golden model & fault-injection self-test (test_sw)
+        run: make test_sw

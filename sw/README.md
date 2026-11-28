@@ -25,21 +25,21 @@ Each experiment prints one line per run (`CHECK PASS` = golden model, eligibilit
 eligibility, FIFO order per class, strict priority, link model, MaxResidenceTime, counters, EV_LOST = 0).
 
 ## Then on the PC
-```
-scp -r ubuntu@<board-ip>:/root/jupyter_notebooks/ats/results sw/results   (sudo cp to a readable place first if needed)
-python sw/plot_results.py sw/results
+```bash
+scp -r ubuntu@<board-ip>:/root/jupyter_notebooks/ats/results results/
+python3 sw/plot_results.py results docs/figures
 ```
 
-## What each experiment shows (full measured tables in `../PHASE2_RESULTS_AND_STATS.md`)
+## What each experiment shows (full measured tables in [`docs/PHASE2_RESULTS_AND_STATS.md`](../docs/PHASE2_RESULTS_AND_STATS.md))
 | # | Setup | Result to report |
 |---|---|---|
 | E2 | flow 0, CIR 100 Mbit/s, 50 x 1000 B burst, CBS 1500/3000 | cumulative eligible bytes <= CBS + CIR*t, 80 us spacing |
 | E3 | CIR 50/100/200/500 x CBS 1500/3000/6000 | measured rate = CIR (< 0.1 %), burst = floor(CBS/1000)*1000 B |
-| E4 | random 150 Mbit/s offered on CIR 100, MaxRes 20..500 us | drop ratio vs MaxRes, max held <= MaxRes |
+| E4 | random 90 & 150 Mbit/s offered on CIR 100, MaxRes 20..500 us | drop ratio vs MaxRes, max held <= MaxRes |
 | E5 | 4 flows (2 classes), 1 group / mixed / separate groups | one group = no overtaking in eligibility time |
 | E6 | class 3 + 2 ATS (shaped) + class 1 + 0 best effort, ~750 Mbit/s on the 1 G link | wait after eligible per class (strict priority), best effort not shaped |
-| E7 | 3 x 1000 random frames, random flow config | 100 % match with the golden model |
-| E8 | LINK = 0, no pacer, back-to-back frames 64..1500 B, class 0 and class 3 | pipeline delay (~100 ns), core throughput (Gbit/s) |
+| E7 | 4 x 1000 random frames, random flow config | 100 % match with the golden model |
+| E8 | LINK = 0, no pacer, back-to-back frames 64..1500 B, class 0 and class 3 | pipeline delay (50/100 ns), core throughput (up to 6.32 Gbit/s) |
 
 ## Limits (plan 9.5)
 * At most 1000 frames per run (event FIFO 1024); the events are read after the run.

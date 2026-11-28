@@ -1,402 +1,237 @@
-# The ATS Research Project, Explained from Zero
+# IEEE 802.1Qcr Asynchronous Traffic Shaper (ATS) — RTL Design & FPGA Prototype (AMD Kria KR260)
 
-This document assumes **no prior knowledge**. It starts with *why* the project exists, then builds every concept in order, and only then walks through the Verilog files, the testbench, the five tests and the figures in your report.
+[![RTL & SW Verification CI](https://github.com/Manjeet-Marandi/Asynchronous_Traffic_Shaper/actions/workflows/ci.yml/badge.svg)](https://github.com/Manjeet-Marandi/Asynchronous_Traffic_Shaper/actions/workflows/ci.yml)
+![Verilog-2001](https://img.shields.io/badge/RTL-Verilog--2001-blue)
+![AMD Kria KR260](https://img.shields.io/badge/FPGA-AMD%20Kria%20KR260%20%28Zynq%20UltraScale%2B%29-red)
+![Clock](https://img.shields.io/badge/Clock-100%20MHz%20%7C%20fmax%20%E2%89%88%20162.7%20MHz-brightgreen)
+![Verification](https://img.shields.io/badge/Silicon%20Verification-0%20Golden%20Mismatches%20%2F%204%2C000%2B%20Frames-success)
+![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
 
-All numbers quoted below come from a real run of your testbench in Vivado xsim (2025.2): **22 / 22 checks PASSED**.
+A complete, synthesizable **IEEE 802.1Qcr Asynchronous Traffic Shaper (ATS)** egress port for Time-Sensitive Networking (TSN), written in **Verilog-2001** with **AXI4-Stream** datapath and **AXI4-Lite** control/telemetry interfaces, packaged as a Vivado IP core, and prototyped and silicon-verified on an **AMD Kria KR260** (`xck26-sfvc784-2LV-c`) FPGA.
 
 ---
 
-## Part 1 – The problem we are solving
+## Executive Summary — Key Metrics at a Glance
 
-### 1.1 Ethernet was not built for "on-time" traffic
-
-Ordinary Ethernet is *best effort*: a switch forwards frames as fast as it can, and when many frames want the same output port, they wait in a queue. Nobody guarantees **how long** they wait.
-
-That is fine for web pages, but not for:
-
-| Application | What it needs |
+| Category | Measured Result |
 |---|---|
-| Car (brake-by-wire, camera, radar) | Control message must arrive within e.g. 100 µs |
-| Factory robots | Cyclic commands with bounded latency |
-| Aircraft, trains, audio/video studios | Guaranteed bandwidth, no surprise delays |
-
-The IEEE created **TSN – Time-Sensitive Networking** (a family of IEEE 802.1 standards) to give Ethernet **bounded, predictable latency**.
-
-### 1.2 Why latency becomes unpredictable: bursts
-
-Imagine a sender that is *allowed* 100 Mbit/s on average. If it is silent for a while and then fires 20 frames at once at 1 Gbit/s, it has respected its average but has created a **burst**. That burst fills queues in every switch downstream, and *other* flows sitting behind it suffer large delays. Worse, bursts **grow** as they travel through several switches (frames bunch up).
-
-So, to guarantee latency, a switch must:
-1. **Limit how bursty each flow can be** (shaping / regulation).
-2. **Re-shape at every hop**, so bursts do not accumulate.
-
-### 1.3 Options inside TSN, and why ATS
-
-| Mechanism | Standard | Idea | Drawback |
-|---|---|---|---|
-| Time-Aware Shaper (TAS) | 802.1Qbv | Gates open/close on a global schedule | Needs **network-wide time synchronisation** (802.1AS) and a precomputed schedule |
-| Credit-Based Shaper (CBS shaper) | 802.1Qav | Per-class credit, smooths audio/video | Per class, not per flow; weaker worst-case bounds across many hops |
-| **Asynchronous Traffic Shaper (ATS)** | **802.1Qcr** | **Per-flow token bucket, evaluated with timestamps** | Needs per-flow state |
-
-**ATS** is called *asynchronous* because every switch uses **only its own local clock**. No global time sync, no schedule. Each switch re-shapes each flow with a **token bucket**, so bursts can never grow beyond what was configured. That is exactly what your project implements in hardware (Verilog).
+| **Standard & Scope** | IEEE 802.1Qcr ATS egress port — **16 flows**, **8 scheduler groups**, **4 strict-priority traffic classes**, 64-bit AXI4-Stream + 32-bit AXI4-Lite |
+| **Core Footprint (`ats_top`)** | **3,418 LUTs (2.92%)**, **4,135 FFs (1.77%)**, **18 BRAM36 (12.50%)**, **3 DSP48E2 (0.24%)** on `xck26-sfvc784-2LV-c` |
+| **Timing Closure @ 100 MHz** | **WNS = +3.855 ns**, **WHS = +0.012 ns**, **WPWS = +3.500 ns**, **0 / 48,644 failing endpoints** ($f_{\max} \approx \mathbf{162.7\text{ MHz}}$) |
+| **Latency & Core Throughput** | **50 ns** (unshaped) / **100 ns** (ATS) pipeline delay; up to **6.32 Gbit/s** core egress throughput (**98.7%** of 64-bit @ 100 MHz bus) |
+| **Silicon Verification** | **100.00% exact match** against behavioral simulation (22/22 benchmark frames) and bit-exact Python golden model across **4,000 random frames** + bit-exact AXI DMA **S2MM payload loopback** |
+| **Power & Thermals** | **2.789 W** total on-chip power (dominated by Zynq UltraScale+ PS8), **31.5 °C** junction temperature (**53.5 °C** thermal margin) |
 
 ---
 
-## Part 2 – Basic vocabulary
+## Architecture & Microarchitecture Highlights
 
-| Term | Meaning in this project |
-|---|---|
-| **Frame** | One Ethernet packet. We only care about its length in bytes (`len`). |
-| **Flow (stream)** | All frames from one source application, e.g. "camera 1". Each flow has its **own token bucket**. 4-bit field → **16 flows**. |
-| **Traffic class** | Priority level of the output queue (0 = lowest, 3 = highest). 2-bit → **4 classes**. |
-| **Ingress / Egress** | Port where a frame enters / leaves the switch. The project models **one egress port**. |
-| **Store-and-forward** | Switch first receives the *whole* frame, then forwards it. So the frame's **ArrivalTime = the moment its last bit was received**. |
-| **Line rate** | Speed of the egress link, here **1 Gbit/s** → 1 byte takes 8 ns, 1000 B take **8 µs**. |
-| **Descriptor** | A small record `{id, flow, class, len, times}` that *stands for* a frame. We move descriptors, not payload bytes. |
-| **Eligibility time** | Earliest moment a frame is *allowed* to be transmitted. |
-| **Transmission time** | Moment the frame actually starts on the wire (≥ eligibility time, since the link may be busy). |
+ATS enforces per-flow token-bucket arrival curves ($\text{bytes}(\Delta t) \le \text{CBS} + \text{CIR} \cdot \Delta t$) using only a switch's **local clock**—eliminating the network-wide clock synchronization required by IEEE 802.1Qbv TAS—while preserving FIFO consistency across shared scheduler groups (interleaved regulators) and dropping frames whose holding time would exceed `MaxResidenceTime`.
 
-> [!IMPORTANT]
-> "Eligible" ≠ "transmitted". ATS decides **when a frame may go**. A separate block (transmission selection) decides **which eligible frame goes next** on a free link. Test 4 demonstrates this difference.
+### Core Microarchitecture (`ats_top`)
 
----
+![ATS Core Architecture](docs/figures/ats_architecture.png)
 
-## Part 3 – The token bucket (the heart of ATS)
+### System Integration on AMD Kria KR260 (`ats_kr260`)
 
-### 3.1 The analogy
+![KR260 Vivado Block Design](docs/figures/kr260_block_design.png)
 
-A bucket holds **tokens**; 1 token = permission to send 1 byte.
+### RTL Module Hierarchy (`rtl/`)
 
-- Tokens drip in at a constant rate **CIR** (Committed Information Rate), e.g. 100 Mbit/s = **12.5 bytes per µs**.
-- The bucket can hold at most **CBS** tokens (Committed Burst Size), e.g. **1500 B**. Extra tokens overflow and are lost.
-- A frame of length L may leave only when the bucket holds **≥ L tokens**; it then removes L tokens.
-
-Consequences:
-- **Long-term rate ≤ CIR** (tokens cannot arrive faster).
-- **Largest burst ≤ CBS** (you can never save more than CBS).
-
-### 3.2 The burst bound (Figure 5)
-
-Over *any* time window of length Δt, a flow leaving a token bucket can send at most
-
-$$\text{bytes}(\Delta t) \le b + r\cdot\Delta t \qquad (b = \text{CBS},\ r = \text{CIR})$$
-
-This straight line is called the **arrival curve** in *network calculus*, the mathematics used to compute worst-case latency in TSN. If every switch guarantees that each flow obeys `b + r·t`, the worst-case delay of the whole network can be calculated. That is why the shaper exists, and why Figure 5 plots exactly this line.
-
-### 3.3 Numbers used in the project (flow 0)
-
-| Quantity | Formula | Value |
+| Module | File | Responsibility |
 |---|---|---|
-| CIR | given | 100 Mbit/s = 12.5 B/µs |
-| Time to earn 1 byte | 8000 / CIR(Mbit/s) ns | **80 ns** |
-| LengthRecoveryDuration for 1000 B | L / CIR | **80 µs** |
-| LengthRecoveryDuration for 500 B | | **40 µs** |
-| EmptyToFullDuration | CBS / CIR | 1500 × 80 ns = **120 µs** |
+| `ats_axi` | [`rtl/ats_axi.v`](rtl/ats_axi.v) | Packaged Vivado IP top: AXI4-Lite slave registers, one-clock command pulses, 16-cycle core soft reset, 1024×403-bit BRAM event FIFO, and `OUT_SINK` mux |
+| `ats_top` | [`rtl/ats_top.v`](rtl/ats_top.v) | Synthesizable ATS egress port tying together ingress, scheduler, 4× data FIFOs, 4× descriptor FIFOs, tx selection, and counters |
+| `ats_timer` | [`rtl/ats_timer.v`](rtl/ats_timer.v) | Free-running 64-bit local nanosecond clock (`+10 ns` per 100 MHz cycle; >584 years without wrap) |
+| `ats_ingress` | [`rtl/ats_ingress.v`](rtl/ats_ingress.v) | Store-and-forward 64-bit AXI4-Stream ingress, inline 64-bit test-header parser (`HDR_MODE=1`) or `tuser`/`tlast` mode (`HDR_MODE=0`), arrival timestamper, and 32-bit release-time pacer |
+| `ats_scheduler` | [`rtl/ats_scheduler.v`](rtl/ats_scheduler.v) | 6-state pipelined IEEE 802.1Qcr FSM, Q16.16 DSP rate multiplier, LUTRAM per-flow config tables, and per-group eligibility state |
+| `ats_sync_fifo` | [`rtl/ats_sync_fifo.v`](rtl/ats_sync_fifo.v) | Parameterized First-Word-Fall-Through (FWFT) FIFO with registered read output and explicit `RAM_STYLE` (`"block"` / `"distributed"`) inference |
+| `ats_tx_select` | [`rtl/ats_tx_select.v`](rtl/ats_tx_select.v) | Per-class eligibility gate (`now_ns >= head.elig`), non-preemptive strict-priority arbiter, dropped-frame drainer, programmable egress link-rate model, and per-frame event generator |
 
-Why `8000 / Mbps`? 1 byte = 8 bits. At R Mbit/s one bit lasts 1000/R ns, so one byte lasts 8 × 1000/R = **8000/R ns**. This is the function [`bytes_to_ns`](file:///D:/Vivado_Files/Research_Project/Research_Project.srcs/sources_1/imports/Desktop/ats_scheduler.v#L92-L99).
+### Key Hardware Design Decisions
+
+1. **Division-Free Q16.16 DSP Rate Arithmetic:** Instead of runtime hardware division (`L / CIR`), software precomputes the reciprocal rate in unsigned Q16.16 fixed-point with safe ceiling rounding: $q = \lceil (8000 / \text{CIR}_{\text{Mbps}}) \cdot 2^{16} \rceil$, and `EmptyToFullDuration = (CBS * q) >> 16`. In `ats_scheduler.v`, `LengthRecoveryDuration = (r_len * r_rate) >> 16` maps cleanly to **2 DSP48E2 slices** inside a **6-cycle pipelined FSM** (16.7 Mpps @ 100 MHz, scaling to 27.1 Mpps @ 162.7 MHz—over $18\times$ the 1 Gbit/s minimum-frame line rate). Unshaped flows/classes bypass in 1 cycle.
+2. **Hybrid BRAM + LUTRAM Memory Partitioning:** The 4 per-class payload FIFOs ($2048 \times 73\text{ bit} = 16\text{ KB}$ each) infer **18 BRAM36 tiles** (4.5 per class), while the 4 compact descriptor FIFOs ($64 \times 129\text{ bit}$) and 16-flow configuration tables infer **688 LUTRAMs**, saving ~2,700 flip-flops. The hardware telemetry event FIFO ($1024 \times 403\text{ bit}$) uses **11.5 BRAM36 tiles** and only 236 LUTs.
+3. **Cycle-Accurate On-Chip Instrumentation:** To isolate silicon verification from Linux/PYNQ OS scheduling jitter, `ats_ingress.v` embeds a 32-bit nanosecond **release-time pacer** (allowing a single AXI DMA MM2S transfer to inject frames at deterministic 10 ns timestamps), while `ats_axi.v` captures a **403-bit per-frame hardware telemetry record** (`arrival`, `eligibility`, `tx_start`, `tx_end`, `drop`, `class`, `length`, `hdr0/hdr1`) for every processed frame.
+
+### AXI4-Lite Register Map (`rtl/ats_axi.v`)
+
+| Offset | Register | Access | Description / Reset Value |
+|---|---|---|---|
+| `0x00` | `ID` | RO | IP identifier: `0x41545302` (`"ATS\x02"`) |
+| `0x04` | `CTRL` | RW | `[3:0]` `ATS_EN` (`0xC`), `[8]` `PACE_EN` (`0`), `[9]` `OUT_SINK` (`1`), `[16]` `EV_EN` (`1`); reset `0x0001020C` |
+| `0x08` | `LINK` | RW | `[7:0]` Egress link serialization rate in ns/byte (reset `8` = 1 Gbit/s; `0` = link model off) |
+| `0x0C` | `CMD` | WO | One-clock pulses: `[0]` `CFG_COMMIT`, `[1]` `PACE_START`, `[2]` `EV_CLEAR`, `[31]` `SOFT_RESET` (16-clock core reset) |
+| `0x10`–`0x18` | `CFG_FLOW`, `CFG_GROUP`, `CFG_NS_PER_BYTE` | RW | Target flow `[3:0]`, scheduler group `[2:0]`, and Q16.16 ns/byte rate (`0` = unshaped) |
+| `0x20`–`0x2C` | `CFG_E2F_LO/HI`, `CFG_MAXRES_LO/HI` | RW | 64-bit `EmptyToFullDuration` (ns) and `MaxResidenceTime` (ns) |
+| `0x40`–`0x4C` | `NOW_LO/HI`, `PACE_T0_LO/HI` | RO | 64-bit local clock (`NOW_LO` latches `NOW_HI`) and pacer epoch `pace_t0` |
+| `0x50`–`0x58` | `RX_COUNT`, `TX_COUNT`, `DROP_COUNT` | RO | 32-bit received, transmitted, and `MaxResidenceTime`-dropped frame counters |
+| `0x5C` | `STATUS` | RO | `[0]` `link_busy`, `[1]` `ev_empty`, `[2]` `ev_full`, `[3]` `s_axis_tvalid`, `[4]` `s_axis_tready` |
+| `0x60`–`0x64` | `EV_LEVEL`, `EV_LOST` | RO | Current event FIFO occupancy and dropped-event counter |
+| `0x80` | `EV_INFO` | RO | Head event metadata: `[0]` valid, `[1]` drop, `[3:2]` class, `[31:16]` frame length (bytes) |
+| `0x84`–`0xB0` | `EV_HDR0/1`, `EV_ARRIVAL`, `EV_ELIG`, `EV_TXSTART`, `EV_TXEND` | RO | 64-bit LO/HI timestamp and header fields of the head event |
+| `0xC0` | `EV_POP` | WO | Any write pops the head entry from the event FIFO |
 
 ---
 
-## Part 4 – How 802.1Qcr implements the bucket **without counting tokens**
+## FPGA Implementation Results (AMD Kria KR260, Vivado 2022.1)
 
-### 4.1 Why not just keep a token counter?
+Target device: **Zynq UltraScale+ `xck26-sfvc784-2LV-c`**, single PL clock domain `pl_clk0 = 100.0 MHz`.
 
-A naïve design adds tokens every clock cycle for every flow and subtracts on each frame. With many flows that means many adders running all the time, plus rounding problems for fractional tokens per cycle.
+### Post-Implementation Hierarchical Resource Utilization
 
-802.1Qcr uses a smarter idea: **store one timestamp per flow** and compute everything **only when a frame arrives**.
+| Hierarchy Instance | Module / Role | CLB LUTs (117,120) | LUTRAM (57,600) | FFs (234,240) | BRAM36 (144) | DSP48E2 (1,248) |
+|---|---|---:|---:|---:|---:|---:|
+| **`ats_kr260_wrapper`** | **Full System Overlay** | **8,971 (7.66%)** | **1,530 (2.66%)** | **12,316 (5.26%)** | **32.5 (22.57%)** | **3 (0.24%)** |
+| └─ **`ats_axi_0`** | **ATS 802.1Qcr Custom IP** | **3,754 (3.21%)** | **688 (1.19%)** | **4,465 (1.91%)** | **29.5 (20.49%)** | **3 (0.24%)** |
+| &nbsp;&nbsp;&nbsp;&nbsp;├─ `u_core` | `ats_top` (ATS core + 4×16 KB FIFOs) | 3,418 (2.92%) | 688 (1.19%) | 4,135 (1.77%) | 18.0 (12.50%) | 3 (0.24%) |
+| &nbsp;&nbsp;&nbsp;&nbsp;├─ `u_ev_fifo` | `ats_sync_fifo` (1024×403b event FIFO) | 236 (0.20%) | 0 (0.00%) | 23 (0.01%) | 11.5 (7.99%) | 0 (0.00%) |
+| &nbsp;&nbsp;&nbsp;&nbsp;└─ *(AXI-Lite glue)* | Register file & read mux | 100 (0.09%) | 0 (0.00%) | 307 (0.13%) | 0.0 (0.00%) | 0 (0.00%) |
+| └─ `axi_dma_0` | AXI DMA (64-bit MM2S / S2MM) | 1,695 (1.45%) | 128 (0.22%) | 2,471 (1.05%) | 3.0 (2.08%) | 0 (0.00%) |
+| └─ `axi_smc` | AXI SmartConnect (`S_AXI_HP0_FPD`) | 2,182 (1.86%) | 624 (1.08%) | 3,881 (1.66%) | 0.0 (0.00%) | 0 (0.00%) |
+| └─ `ps8_0_axi_periph` | AXI Interconnect (`M_AXI_HPM0_FPD`) | 1,328 (1.13%) | 89 (0.15%) | 1,466 (0.63%) | 0.0 (0.00%) | 0 (0.00%) |
+| └─ `rst_ps8_0_99M` | Processor System Reset | 15 (0.01%) | 1 (0.00%) | 33 (0.01%) | 0.0 (0.00%) | 0 (0.00%) |
 
-### 4.2 The single state variable: `BucketEmptyTime`
+### Timing Closure & On-Chip Power Summary
 
-> **BucketEmptyTime (BET)** = the time at which the bucket was (or will be) empty.
+| Metric | Value | Notes |
+|---|---|---|
+| **Setup Slack (WNS / TNS)** | **+3.855 ns / 0.000 ns** | 0 / 48,644 failing endpoints; $T_{\text{crit}} = 6.145\text{ ns} \implies f_{\max} \approx \mathbf{162.7\text{ MHz}}$ |
+| **Hold Slack (WHS / THS)** | **+0.012 ns / 0.000 ns** | 0 / 48,644 failing endpoints |
+| **Pulse Width Slack (WPWS / TPWS)** | **+3.500 ns / 0.000 ns** | 0 / 14,732 failing endpoints |
+| **Total On-Chip Power** | **2.789 W** | Dominated by Zynq UltraScale+ Processing System (`PS8`) |
+| **Junction Temperature ($T_J$)** | **31.5 °C** | Ambient 25.0 °C, thermal margin **53.5 °C (22.8 W)**, $\theta_{\text{JA}} = 2.3\text{ °C/W}$ |
 
-From it, the token count at any time t follows directly:
+---
 
-$$\text{tokens}(t) = \min\big(\text{CBS},\ (t - \text{BET})\cdot \text{CIR}\big)$$
+## Hardware-on-Silicon Verification Results (`E1`–`E8` + `S2MM`)
 
-The bucket is **full** at `BucketFullTime = BET + CBS/CIR`.
+All 9 experiments (47 logged hardware runs across `E1`–`E8` plus end-to-end `S2MM` verification) were executed on the AMD Kria KR260 board via PYNQ and automatically audited against the bit-exact Python golden model (`sw/ats_golden.py`) for eligibility accuracy, drop decisions, FIFO ordering, strict priority, link serialization, and `EV_LOST == 0`.
 
-### 4.3 The algorithm (per arriving frame, length L, arrival t)
+| Exp. | Hardware Test Scenario | Key Silicon Measurement | Result |
+|---|---|---|---|
+| **E1** | 22-frame 802.1Qcr benchmark vs. simulation | **0 ns** eligibility error (20/20 TX), **2/2** exact drops, **0 ns** vs. Phase 2 xsim (`RX=22, TX=20, DROP=2`) | **PASS** |
+| **E2** | Token-bucket shaping curve (50×1000 B, CIR 100 Mbit/s, CBS 1500/3000 B) | Immediate burst = **1 / 3 frames**; exact **80,000 ns** steady-state gap; **0.0 B** envelope excess | **PASS** |
+| **E3** | 12-point CIR/CBS sweep (50–500 Mbit/s × 1500–6000 B, 60 frames/run) | **0.000%** rate error across all 12 points; burst = $\lfloor \text{CBS}/1000 \rfloor \cdot 1000\text{ B}$ | **PASS** |
+| **E4** | `MaxResidenceTime` sweep (20–500 µs, 800 Poisson frames @ 90 & 150 Mbit/s) | Drop ratio scales **11.88% → 0.63%** (90 Mbit/s) & **31.75% → 28.13%** (150 Mbit/s); max held strictly $\le \text{MaxRes}$ | **PASS** |
+| **E5** | Scheduler group ordering (4 flows, 2 classes: same / mixed / separate groups) | Eligibility overtakes: **0** (shared group) vs. **1** (mixed) vs. **8** (separate groups) | **PASS** |
+| **E6** | 4-class high-load contention (816 frames, 749 Mbit/s aggregate on 1G link) | Class 3 max post-eligibility wait = **11.14 µs** (< 12.0 µs single 1500 B non-preemptive frame) vs. Class 0 max **70.65 µs** | **PASS** |
+| **E7** | Randomized traffic & flow-config stress test (4 seeds × 1,000 frames) | **4,000 / 4,000 frames (100.00%)** bit-exact match (1,015 shaped, 245 dropped, **0 mismatches**) | **PASS** |
+| **E8** | Pipeline latency & throughput sweep (64–1500 B, `LINK=0`, `PACE_EN=0`) | Min pipeline delay: **50 ns** (Class 0) / **100 ns** (Class 3 ATS); peak core egress **6.316 Gbit/s** (98.7% bus eff.) | **PASS** |
+| **S2MM** | End-to-end AXI DMA MM2S → ATS → S2MM loopback (`OUT_SINK=0`) | **100% bit-exact payloads** (64–1504 B); dropped frames drained internally; priority reordering `[1, 6, 2, 5]` verified | **PASS** |
+
+> **Simulation vs. Silicon (`E1`):** Across all 22 benchmark frames, KR260 hardware produces **0 ns** eligibility difference on all 20 transmitted frames and **2/2** identical `MaxResidenceTime` drops compared to the Phase 1 behavioral reference model, with a deterministic **10–117 ns** fixed pipeline offset (mean **0.686%** latency delta) arising from the 100 MHz clock domain and 6-stage DSP scheduler—and **0 ns** delta against Phase 2 Vivado xsim.
+
+### Selected KR260 Silicon Measurement Plots
+
+| Token-Bucket Shaping Envelope (`E2`) | `MaxResidenceTime` Bound Compliance (`E4`) |
+| :---: | :---: |
+| ![E2 Shaping Curve](docs/figures/E2_shaping_curve.png) | ![E4 MaxResidenceTime](docs/figures/E4_maxres.png) |
+| **4-Class Contention & Strict Priority (`E6`)** | **Pipeline Delay & 6.32 Gbit/s Throughput (`E8`)** |
+| ![E6 Latency Per Class](docs/figures/E6_latency_per_class.png) | ![E8 Latency and Throughput](docs/figures/E8_latency_throughput.png) |
+
+For full per-frame tables, resource breakdowns, and experimental methodology, see [`docs/PHASE2_RESULTS_AND_STATS.md`](docs/PHASE2_RESULTS_AND_STATS.md) and the full technical report [`docs/PROJECT_REPORT.pdf`](docs/PROJECT_REPORT.pdf).
+
+---
+
+## Quick Start — Reproducing Simulations & Offline Tests
+
+Every RTL testbench and the Python golden-model verification suite can be run locally without an FPGA board using **Icarus Verilog** (`iverilog`/`vvp`) and **Python 3** (`numpy`, plus `matplotlib` for plot regeneration).
+
+### One-Command Verification via `Makefile`
+
+```bash
+# Run all RTL simulations (core + AXI wrapper + behavioral model) and Python offline self-test
+make all
+
+# Individual targets
+make sim_core    # Synthesizable ATS core (22-frame 802.1Qcr suite + 60-frame random stress test)
+make sim_axi     # Full AXI4-Lite + AXI4-Stream IP wrapper testbench (T1–T5)
+make sim_behav   # Phase 1 behavioral reference model (22 hand-calculated checks)
+make test_sw     # Python golden-model + fault-injection negative tests (no FPGA required)
+make plots       # Regenerate all 8 experiment figures in docs/figures/ from results/
+make clean       # Remove compiled simulation binaries and temporary artifacts
+```
+
+### Direct Command-Line Reproduction
+
+**Icarus Verilog (`iverilog` + `vvp`):**
+```bash
+# 1. Synthesizable ATS core RTL simulation
+iverilog -g2005 -o build_core.vvp rtl/ats_timer.v rtl/ats_ingress.v rtl/ats_scheduler.v rtl/ats_sync_fifo.v rtl/ats_tx_select.v rtl/ats_top.v sim/tb_ats_top.v && vvp build_core.vvp
+
+# 2. Full AXI4-Lite + AXI4-Stream IP wrapper simulation (T1-T5)
+iverilog -g2005 -o build_axi.vvp rtl/ats_timer.v rtl/ats_ingress.v rtl/ats_scheduler.v rtl/ats_sync_fifo.v rtl/ats_tx_select.v rtl/ats_top.v rtl/ats_axi.v sim/tb_ats_axi.v && vvp build_axi.vvp
+
+# 3. Phase 1 behavioral reference model simulation
+iverilog -g2005 -o build_behav.vvp behavioral_model/rtl/*.v behavioral_model/sim/tb_ats_top.v && vvp build_behav.vvp
+```
+
+**Vivado `xsim`:**
+```bash
+# Core testbench
+xvlog rtl/ats_timer.v rtl/ats_ingress.v rtl/ats_scheduler.v rtl/ats_sync_fifo.v rtl/ats_tx_select.v rtl/ats_top.v sim/tb_ats_top.v && xelab tb_ats_top -s sim_core && xsim sim_core -R
+
+# AXI IP wrapper testbench
+xvlog rtl/ats_timer.v rtl/ats_ingress.v rtl/ats_scheduler.v rtl/ats_sync_fifo.v rtl/ats_tx_select.v rtl/ats_top.v rtl/ats_axi.v sim/tb_ats_axi.v && xelab tb_ats_axi -s sim_axi && xsim sim_axi -R
+```
+
+**Python Offline Golden-Model Self-Test & Plot Regeneration:**
+```bash
+python3 sw/test_offline.py /tmp/ats_mock_out
+python3 sw/plot_results.py results docs/figures
+```
+
+To package the IP, build the KR260 bitstream in Vivado 2022.1, and run the experiments on hardware via PYNQ, follow [`docs/FPGA_BUILD_GUIDE.md`](docs/FPGA_BUILD_GUIDE.md) and [`sw/README.md`](sw/README.md).
+
+---
+
+## Repository Structure
 
 ```text
-LengthRecoveryDuration   = L   / CIR
-EmptyToFullDuration      = CBS / CIR
-SchedulerEligibilityTime = BET + LengthRecoveryDuration     // when L tokens exist
-BucketFullTime           = BET + EmptyToFullDuration
-EligibilityTime          = max(t, GroupEligibilityTime[g], SchedulerEligibilityTime)
-
-if (EligibilityTime - t <= MaxResidenceTime):               // accept
-    GroupEligibilityTime[g] = EligibilityTime
-    if EligibilityTime < BucketFullTime:
-        BET = SchedulerEligibilityTime
-    else:
-        BET = SchedulerEligibilityTime + (EligibilityTime - BucketFullTime)
-else:
-    discard frame (state unchanged)
+.
+├── .github/workflows/ci.yml           # GitHub Actions CI (Icarus Verilog sims + Python golden-model tests)
+├── Makefile                           # One-command simulation, verification, and plotting targets
+├── LICENSE                            # MIT License
+├── rtl/                               # Synthesizable Verilog-2001 RTL (target: AMD Kria KR260 @ 100 MHz)
+│   ├── ats_axi.v                      # AXI4-Lite/AXI4-Stream IP top + 1024x403b BRAM Event FIFO
+│   ├── ats_top.v                      # Core ATS egress port (4 classes, 16 flows, 8 scheduler groups)
+│   ├── ats_timer.v                    # 64-bit local nanosecond timer (+10 ns / cycle)
+│   ├── ats_ingress.v                  # Store-and-forward ingress, header parser & release-time pacer
+│   ├── ats_scheduler.v                # 6-state FSM, Q16.16 DSP rate engine, LUTRAM flow tables
+│   ├── ats_sync_fifo.v                # Parameterized FWFT FIFO (BRAM / distributed LUTRAM)
+│   └── ats_tx_select.v                # Eligibility gate, strict-priority arbiter, link model & telemetry
+├── sim/                               # Self-checking RTL testbenches (Vivado xsim & Icarus Verilog)
+│   ├── tb_ats_top.v                   # Core testbench (22-frame 802.1Qcr suite + 60-frame random stress)
+│   └── tb_ats_axi.v                   # Wrapper testbench (AXI4-Lite regs, commands, Event FIFO, AXIS T1-T5)
+├── behavioral_model/                  # Phase 1 reference behavioral Verilog model (1 GHz / 1 ns)
+│   ├── rtl/                           # 6 behavioral reference modules
+│   └── sim/tb_ats_top.v               # 22-frame hand-calculated reference testbench
+├── constraints/
+│   └── clk_freq.xdc                   # 100 MHz clock constraint for OOC synthesis of ats_top
+├── sw/                                # PYNQ driver, bit-exact golden model, KR260 test suite & plots
+│   ├── ats_driver.py                  # AXI4-Lite register driver, Q16.16 config & AXI DMA burst runner
+│   ├── ats_golden.py                  # Bit-exact Python 802.1Qcr golden model & invariant verifier
+│   ├── ats_exp.py                     # Automated hardware experiment suite (E2–E8)
+│   ├── run_e1.py                      # E1: 22-frame hardware-vs-simulation comparison script
+│   ├── run_experiments.py             # CLI / Jupyter runner for E2–E8
+│   ├── run_s2mm.py                    # End-to-end AXI DMA MM2S -> ATS -> S2MM loopback & drop verifier
+│   ├── plot_results.py                # Regenerates all 8 publication figures from results/
+│   ├── mock_ats.py                    # Cycle-accurate software stand-in for offline CI testing
+│   ├── test_offline.py                # Offline self-test + fault-injection negative tests
+│   └── README.md                      # Board execution & software guide
+├── results/                           # Verified KR260 hardware logs (47 CSV runs + 7 JSON summaries, 0 mismatches)
+└── docs/
+    ├── figures/                       # Architecture diagrams, Vivado BD & KR260 measurement plots
+    ├── PHASE2_RESULTS_AND_STATS.md    # Complete post-impl timing, power, utilization & E1–E8 tables
+    ├── FPGA_BUILD_GUIDE.md            # Vivado IP packaging, BD integration & PYNQ deployment guide
+    └── PROJECT_REPORT.pdf             # Full technical project report
 ```
 
-### 4.4 Where these formulas come from (derivation)
-
-1. **When do L tokens exist?** Solve `(t − BET)·CIR = L` → `t = BET + L/CIR` = **SchedulerEligibilityTime**.
-2. **Why max with arrival t?** A frame cannot leave before it arrived.
-3. **Why max with GroupEligibilityTime?** See 4.5.
-4. **Updating BET.** After the frame leaves at time E, the remaining tokens are `tokens(E) − L`. The new BET is the time at which a bucket with that many tokens "was empty": `E − (tokens(E) − L)/CIR`.
-   - **Bucket not capped** (E < BucketFullTime): tokens(E) = (E − BET)·CIR → new BET = BET + L/CIR = **SchedulerEligibilityTime**.
-   - **Bucket capped at CBS** (E ≥ BucketFullTime): tokens(E) = CBS → new BET = E − CBS/CIR + L/CIR = **SchedulerEligibilityTime + (E − BucketFullTime)**.
-
-   The second case accounts for tokens that *overflowed* while the bucket was full – they are lost, so BET moves forward.
-
-### 4.5 Scheduler groups (interleaved regulator)
-
-A real switch cannot afford one queue per flow. ATS lets several flows share **one FIFO queue** (a "scheduler group" / *interleaved regulator*). In a FIFO, a frame cannot leave before the frame in front of it. So the standard forces:
-
-> A frame's eligibility time is never earlier than that of the previous frame of its group.
-
-That is `GroupEligibilityTime[g]`. It keeps the computed times consistent with FIFO order. Test 2 shows a frame whose own bucket is full but which still waits because of its group.
-
-### 4.6 MaxResidenceTime
-
-If a frame would be held longer than `MaxResidenceTime`, it is **discarded**. Reason: a frame that arrives far too late (e.g. because of a faulty or misbehaving sender) would otherwise occupy buffers and break the latency guarantee for everyone. The discarded frame **does not consume tokens and does not change group state** (Test 3 checks this).
-
-### 4.7 "Reserving" tokens at arrival
-
-All of this is computed **at arrival**, even if the eligibility time is in the future. The tokens are effectively *reserved* in advance by moving BET forward. That is why the testbench log prints negative token counts, e.g. frame 3: `tokens -300 B`. Negative means: "those tokens are already promised to earlier frames still waiting".
-
 ---
 
-## Part 5 – Hardware architecture
+## License & Acknowledgments
 
-### 5.1 Block diagram
+This project is released under the [MIT License](LICENSE).
 
-```mermaid
-flowchart LR
-    TB["Testbench: in_valid, id, flow, class, len"] --> ING["ats_ingress: stamps ArrivalTime"]
-    TMR["ats_timer: now_ns"] --> ING
-    TMR --> SCH
-    TMR --> TX
-    ING --> SCH["ats_scheduler: 802.1Qcr computation, drop decision"]
-    SCH -->|"accepted, by class"| Q0["FIFO class 0"]
-    SCH --> Q1["FIFO class 1"]
-    SCH --> Q2["FIFO class 2"]
-    SCH --> Q3["FIFO class 3"]
-    Q0 --> TX["ats_tx_select: strict priority + 1 Gbit/s link model"]
-    Q1 --> TX
-    Q2 --> TX
-    Q3 --> TX
-    TX --> OUT["tx_valid, tx_start_ns, tx_end_ns"]
-```
-
-### 5.2 Why this split?
-
-It mirrors the real data path of a TSN switch port: **receive → classify/shape → queue → select → transmit**. Each block has one job, so each can be understood, tested and later replaced (e.g. a synthesizable scheduler) independently.
-
-### 5.3 Module-by-module
-
-#### a) [ats_timer.v](file:///D:/Vivado_Files/Research_Project/Research_Project.srcs/sources_1/imports/Desktop/ats_timer.v) – the local clock
-- A 64-bit counter `now_ns`, +1 ns per clock (`CLK_PERIOD_NS = 1`).
-- **Why local?** ATS needs no global time – this *is* the "asynchronous" in ATS.
-- **Why 64 bits?** 2⁶⁴ ns ≈ 584 years: it never wraps, so no wrap-around comparison logic is needed.
-- **Why ns?** All 802.1Qcr quantities are durations; one common unit makes every comparison a simple `>=`.
-
-#### b) [ats_ingress.v](file:///D:/Vivado_Files/Research_Project/Research_Project.srcs/sources_1/imports/Desktop/ats_ingress.v) – ingress port
-- `in_valid` pulses for one clock when the **last bit** of a frame has been received (store-and-forward).
-- It registers the descriptor and stamps `req_arrival <= now_ns`. That is the frame's **ArrivalTime** as defined by the standard.
-- **Why descriptors only?** Shaping depends only on flow, class, length and time – never on the payload. Moving 1500 bytes of data would add complexity and nothing to the research question.
-
-#### c) [ats_scheduler.v](file:///D:/Vivado_Files/Research_Project/Research_Project.srcs/sources_1/imports/Desktop/ats_scheduler.v) – the ATS algorithm
-Storage:
-- Per flow: `cir_mbps`, `cbs_bytes`, `max_res`, `group_of` (configuration) and `bucket_empty` (state = BET).
-- Per group: `group_elig` (GroupEligibilityTime). 3-bit → 8 groups.
-
-Computation ([lines 102-120](file:///D:/Vivado_Files/Research_Project/Research_Project.srcs/sources_1/imports/Desktop/ats_scheduler.v#L102-L120)) is a line-by-line copy of Part 4.3: `sched_elig`, `bucket_full`, two-step `max`, `too_late`, `new_bet`.
-
-Key design decisions:
-| Decision | Why |
-|---|---|
-| Times are **signed** | On configuration the bucket must start **full**. That means `BET = now − CBS/CIR`, which is negative right after reset (≈ −120 µs). Signed arithmetic handles it naturally. |
-| Bucket starts full | Realistic: a flow that has never sent has saved up its full burst. |
-| `cfg_ats_en` per class (here `4'b1100`) | Only classes 3 and 2 are shaped; 1 and 0 are ordinary best-effort traffic → eligible immediately. Shows ATS coexisting with normal traffic. |
-| CIR = 0 → not shaped | Unconfigured flows must not hang forever (`bytes_to_ns` returns 0). |
-| Unconfigured `max_res = T_INF` | Never dropped. |
-| On drop, **no state update** | Required by the standard; a discarded frame used no tokens. |
-| Whole computation in **one clock** | Phase 1 is about correctness, not timing closure. |
-| Extra debug outputs `res_bucket_empty`, `res_sched_elig`, `res_group_elig` | Let the testbench print *why* each decision was made. |
-
-#### d) [ats_sync_fifo.v](file:///D:/Vivado_Files/Research_Project/Research_Project.srcs/sources_1/imports/Desktop/ats_sync_fifo.v) – one queue per class
-- Stores descriptors `{id, flow, len, arrival, elig}` (depth 32).
-- **First-word-fall-through**: the oldest entry is always visible on `dout`, so transmission selection can look at the head's eligibility time without first issuing a read.
-- Pointers have **one extra bit** (`[AW:0]`). `count = wr_ptr − rd_ptr` then distinguishes *full* (count = DEPTH) from *empty* (count = 0) – a classic FIFO trick.
-- **Why one queue per class (not per flow)?** That is how real switches are built (802.1Q has up to 8 class queues). Flows of a class share the queue.
-
-#### e) [ats_tx_select.v](file:///D:/Vivado_Files/Research_Project/Research_Project.srcs/sources_1/imports/Desktop/ats_tx_select.v) – transmission selection + link
-- **Ready**: a class is ready when its queue is non-empty **and** `now_ns >= head.elig` ([line 58](file:///D:/Vivado_Files/Research_Project/Research_Project.srcs/sources_1/imports/Desktop/ats_tx_select.v#L58)). Because `elig` is placed in the lowest bits of the descriptor, `q_head[c*QW +: TS_W]` *is* the eligibility time.
-- **Strict priority**: the loop goes 0→3 and later (higher) ready classes overwrite `win`, so the **highest ready class wins**.
-- **FIFO order** inside a class: frames behind the head wait even if eligible (head-of-line). Consistent with group eligibility (4.5).
-- **Link model**: when a frame starts, the link is busy for `len × 8000 / LINK_MBPS` ns (1000 B → 8 µs). `busy_until` stores the end time.
-- **Non-pre-emptive**: a frame on the wire is never interrupted (no 802.1Qbu frame pre-emption in this model).
-- `tx_valid` pulses once per frame with `tx_start_ns` and `tx_end_ns`, so latency = `tx_end − arrival` can be measured.
-
-#### f) [ats_top.v](file:///D:/Vivado_Files/Research_Project/Research_Project.srcs/sources_1/imports/Desktop/ats_top.v) – wiring + statistics
-- Instantiates everything; a `generate` loop builds the 4 class FIFOs.
-- A FIFO is written only if `res_valid && !res_drop && res_class == c`.
-- Counters: `drop_count` (MaxResidenceTime), `overflow_count` (queue full), `tx_count`.
-
-### 5.4 Cycle-level path of one frame (why you see "+3 ns")
-
-| Clock edge | What happens |
-|---|---|
-| 0 | Testbench raised `in_valid` (when `now_ns = t`) |
-| 1 | `ats_ingress` registers it, `req_arrival = t` |
-| 2 | `ats_scheduler` computes and registers `res_elig` |
-| 3 | Descriptor is written into the class FIFO |
-| 3 (same cycle it becomes visible) | `ats_tx_select` sees a ready head, link free → starts at `t + 3 ns` |
-
-That is why frames eligible *at arrival* start at e.g. **100.003 µs**, while frames held in the queue (frame 3 at **220.000 µs**) start exactly on time – they were already waiting. The testbench allows this with `PROC_DELAY_NS = 3`.
-
----
-
-## Part 6 – The testbench ([tb_ats_top.v](file:///d:/Vivado_Files/Research_Project/Research_Project.srcs/sim_1/imports/Desktop/tb_ats_top.v))
-
-| Feature | Why it is done that way |
-|---|---|
-| **1 GHz clock** (1 tick = 1 ns) | Every timestamp is an exact integer number of ns → expected values can be computed by hand with no rounding. |
-| **Stimulus on the falling edge** | DUT samples on the rising edge; changing inputs half a cycle earlier avoids simulation race conditions. |
-| `frame_at(t, id, flow, class, len)` | Injects a frame at a precise ArrivalTime, so each scenario is deterministic. |
-| `expect_tx` / `expect_drop` | Hand-computed expected eligibility time and start time → **self-checking**: no need to inspect waveforms. |
-| Monitors peek into `dut.u_scheduler` | Print tokens and the three `max()` terms for every decision – the log explains itself. |
-| Final table + `ats_results.csv` | PASS/FAIL per frame and data for plots (your report figures). |
-| Flows 1, 9, 10 not configured | They use classes 0/1, which are not shaped anyway. |
-
-Configuration ([line 303](file:///d:/Vivado_Files/Research_Project/Research_Project.srcs/sim_1/imports/Desktop/tb_ats_top.v#L303-L307)):
-
-| Flow | CIR | CBS | MaxResidenceTime | Group | Used in |
-|---|---|---|---|---|---|
-| 0 | 100 Mbit/s | 1500 B | 1 ms | 0 | Tests 1, 5 |
-| 4 | 100 | 1500 | 1 ms | 2 | Test 2 |
-| 5 | 100 | 1500 | 1 ms | 2 | Test 2 |
-| 7 | 100 | 1500 | **50 µs** | 4 | Test 3 |
-| 8 | 200 | 1500 | 1 ms | 5 | Test 4 |
-
-Each test uses different flows/groups and is separated in time, so tests never influence each other.
-
----
-
-## Part 7 – The five tests and what each one proves
-
-### Test 1 – Token bucket shaping (→ Figure 4)
-Flow 0 sends four 1000 B frames back-to-back (8 µs apart = line rate), plus one class-0 frame.
-
-| Frame | Arrival | Tokens at arrival | Eligible | TX start | Explanation |
-|---|---|---|---|---|---|
-| 1 | 100 | 1500 | **100** | 100.003 | Full bucket, goes at once, 500 B left |
-| 2 | 108 | 600 | **140** | 140.003 | Needs 400 B more = 32 µs |
-| 3 | 116 | −300 | **220** | 220.000 | Bucket empty at 140, +80 µs |
-| 4 | 124 | −1200 | **300** | 300.000 | +80 µs |
-| 5 (class 0) | 132 | – | **132** | 132.003 | Not shaped, overtakes 3 and 4 |
-
-**Proves:** CBS burst allowance, CIR spacing (80 µs per 1000 B), and that shaping one flow does not block other classes. Frame 2 starts at 140.003 because frame 5 occupied the link until 140.003.
-
-### Test 2 – Scheduler group
-| Frame | Flow | Arrival | Eligible | TX start |
-|---|---|---|---|---|
-| 6 | 4 | 400 | 400 | 400.003 |
-| 7 | 4 | 408 | 440 | 440.000 |
-| 8 | 5 | 416 | **440** | 448.000 |
-
-Frame 8's *own* bucket is full (it could go at 416), but group 2's GroupEligibilityTime is 440 → it must wait. It then starts at 448 because frame 7 is on the link until then. **Proves:** interleaved-regulator FIFO ordering, and eligible ≠ transmitted.
-
-### Test 3 – MaxResidenceTime = 50 µs
-| Frame | Arrival | Would be eligible | Held | Result |
-|---|---|---|---|---|
-| 9 | 600 | 600 | 0 | sent |
-| 10 | 608 | 640 | 32 µs | sent |
-| 11 | 616 | 720 | 104 µs | **dropped** |
-| 12 | 624 | 720 | 96 µs | **dropped** |
-| 13 | 700 | 720 | 20 µs | sent |
-
-Frame 13 gets 720 µs – the same as if 11 and 12 never existed. **Proves:** discard works and dropped frames consume no tokens.
-
-### Test 4 – Strict priority on a busy link
-| Frame | Class | Arrival | TX start |
-|---|---|---|---|
-| 14 | 0 | 800 | 800.003 (link free) |
-| 15 | 0 | 802 | 832.003 (last) |
-| 16 | 1 | 804 | 824.003 |
-| 17 | 3 (ATS) | 806 | **812.003** (first after 14) |
-
-All are eligible immediately, but at 812 µs the highest class wins: 17 → 16 → 15. Frame 17 still had to wait for frame 14 (no pre-emption). **Proves:** strict-priority selection and non-pre-emptive link.
-
-### Test 5 – Burst after idle (→ Figure 5)
-Flow 0 has been idle since 300 µs → bucket full again. Five 500 B frames, 4 µs apart.
-
-| Frame | Arrival | Tokens | Eligible |
-|---|---|---|---|
-| 18 | 1000 | 1500 | 1000 |
-| 19 | 1004 | 1050 | 1004 |
-| 20 | 1008 | 600 | 1008 |
-| 21 | 1012 | 150 | **1040** |
-| 22 | 1016 | −300 | **1080** |
-
-**Proves:** the bucket refills only up to CBS (3 × 500 B pass at line rate), then frames are spaced at CIR (500 B per 40 µs).
-
----
-
-## Part 8 – The figures in your report
-
-### Figure 4 – Token level of flow 0 (Test 1)
-- x-axis: time; y-axis: tokens in the bucket.
-- Each **rising ramp** has slope 12.5 B/µs (CIR).
-- Each **vertical drop** is a frame becoming eligible and taking 1000 B.
-- Dots on the 1000 B line: frames 2, 3, 4 become eligible exactly when 1000 tokens exist.
-- After 300 µs the bucket refills and **saturates at 1500 B at 420 µs** (300 + 120): the CBS cap.
-- Note: the plot draws tokens as consumed at eligibility time; the hardware reserves them at arrival (negative tokens in the log). Both give identical eligibility times.
-
-### Figure 5 – Cumulative bytes vs bound (Test 5)
-- **Orange (offered)**: what the sender pushed – 2500 B by 1016 µs. It crosses above the bound.
-- **Blue (released)**: what the shaper let through.
-- **Dashed**: `1500 + 12.5·(t − 1000)` – the token-bucket arrival curve (Part 3.2).
-- Blue never exceeds the dashed line and touches it at 1040 and 1080 µs → the shaper is **exactly** as permissive as allowed, never more. This is the guarantee downstream switches rely on for latency calculation.
-- <!-- update contributor list -->
-
----
-
-## Part 9 – Phase 1 simplifications (what is *not* hardware-ready yet)
-
-The code says it is a **behavioural model for learning in simulation**. Things to change for an FPGA implementation:
-
-| Simplification | Why it is OK now | What to do for synthesis |
-|---|---|---|
-| Division `/` with arbitrary CIR | Exact and readable | Precompute ns-per-byte (or 1/CIR) at configuration time → multiply only |
-| Entire algorithm in one clock | Correctness first | Pipeline over several cycles |
-| 64-bit times everywhere | No wrap-around thinking | Narrower timestamps with modular comparison |
-| Per-flow arrays in registers | Simple | Block RAM; read-modify-write pipeline |
-| Descriptors only, no payload | Shaping ignores payload | Add packet buffer + descriptor pointers |
-| 1 GHz, 1 ns tick | Exact hand calculations | Real clock (e.g. 125–250 MHz) with `CLK_PERIOD_NS` > 1 |
-| No frame pre-emption, one egress port | Keeps focus on ATS | Extend if needed |
-
-A subtle point to remember: an **unconfigured flow** (CIR = 0) in an **ATS class** would be "not shaped" but would still update group 0's GroupEligibilityTime. It never happens in your tests (unconfigured flows use classes 0/1), but it is worth mentioning as a limitation.
-
----
-
-## Part 10 – End-to-end summary in one paragraph
-
-A frame finishes arriving → **ingress** stamps its ArrivalTime using the switch's **local** nanosecond clock → the **scheduler** looks up the frame's flow, and from a single stored timestamp (BucketEmptyTime) computes when the flow's token bucket will hold enough tokens, takes the maximum with the arrival time and the group's last eligibility time, and either **discards** the frame (would wait longer than MaxResidenceTime) or records its **EligibilityTime** and updates the flow and group state → the descriptor is put into its **class FIFO** → **transmission selection** sends, whenever the 1 Gbit/s link is free, the head frame of the **highest-priority class whose eligibility time has passed**. The result: every shaped flow leaves the switch obeying `CBS + CIR·t`, so bursts never grow and worst-case latency can be calculated – which is the whole purpose of IEEE 802.1Qcr ATS.
-
----
-
-## Glossary
-
-| Term | Short definition |
-|---|---|
-| TSN | Time-Sensitive Networking, IEEE 802.1 standards for deterministic Ethernet |
-| ATS | Asynchronous Traffic Shaper, IEEE 802.1Qcr |
-| CIR | Committed Information Rate – token refill rate |
-| CBS | Committed Burst Size – bucket capacity |
-| BucketEmptyTime | Time at which the bucket was / will be empty (the only per-flow state) |
-| SchedulerEligibilityTime | When the bucket holds enough tokens for this frame |
-| GroupEligibilityTime | Last eligibility time given in a scheduler group (FIFO consistency) |
-| MaxResidenceTime | Max allowed holding time; beyond it, discard |
-| Interleaved regulator | Several flows shaped in one shared FIFO |
-| Arrival curve | Upper bound `b + r·t` on traffic in any window (network calculus) |
-| Strict priority | Highest ready class always transmits first |
-| FWFT FIFO | First-word-fall-through: head always visible without a read |
-| Store-and-forward | Frame fully received before processing |
+Developed by **Divyansh Tripathi** and **Manjeet Marandi** under the guidance of **Prof. Suman Kumar Dey**, Department of Electrical Engineering, **National Institute of Technology (NIT) Rourkela**.

@@ -4,7 +4,7 @@
 **Tool & Clock:** AMD/Xilinx Vivado 2022.1, `pl_clk0 = 100 MHz` ($10\text{ ns}$ period, measured `99.999 MHz` via PYNQ)  
 **Verification Date:** 2026-11-11 / 2026-11-12  
 
-This document consolidates every post-implementation hardware statistic, experimental result table (`E1`–`E8` + `S2MM`), figure path, and file inventory from Phase 2 so that updating the final LaTeX report (`main.tex`) and presentation slides requires no re-parsing of raw logs.
+This document consolidates every post-implementation hardware statistic, experimental result table (`E1`–`E8` + `S2MM`), figure path, and repository artifact from the AMD Kria KR260 FPGA implementation.
 
 ---
 
@@ -18,7 +18,7 @@ This document consolidates every post-implementation hardware statistic, experim
 | **Hold (Min Delay)** | **WHS = +0.012 ns** | **THS = 0.000 ns** | **0** | 48,644 | All hold constraints met |
 | **Pulse Width** | **WPWS = +3.500 ns** | **TPWS = 0.000 ns** | **0** | 14,732 | All BRAM/DSP/clock pulse widths met |
 
--At $f_{\max} = 162.7\text{ MHz}$, the 64-bit AXI4-Stream bus peak bandwidth scales from $6.40\text{ Gbit/s}$ (at $100\text{ MHz}$) to **$10.41\text{ Gbit/s}$**, and the 6-cycle ATS scheduler processes up to **$27.1\text{ million frames/s}$** ($\sim 18.2\times$ the 1 Gbit/s minimum-size 64 B frame rate of $1.488\text{ Mpps}$).
+- At $f_{\max} = 162.7\text{ MHz}$, the 64-bit AXI4-Stream bus peak bandwidth scales from $6.40\text{ Gbit/s}$ (at $100\text{ MHz}$) to **$10.41\text{ Gbit/s}$**, and the 6-cycle ATS scheduler processes up to **$27.1\text{ million frames/s}$** ($\sim 18.2\times$ the 1 Gbit/s minimum-size 64 B frame rate of $1.488\text{ Mpps}$).
 
 ### 1.2 On-Chip Power & Thermal Summary
 
@@ -55,8 +55,8 @@ This document consolidates every post-implementation hardware statistic, experim
 
 ## 2. Measured Hardware Experiment Results (`E1`–`E8` and `S2MM`)
 
-### 2.1 Experiment E1: Phase 1 22-Frame Scenario on KR260 Hardware (`sw/results/e1_hw.csv`)
-- **Figure:** `report_figures/E1_hw_timeline.pdf` (and `.png`)
+### 2.1 Experiment E1: Phase 1 22-Frame Scenario on KR260 Hardware (`results/e1_hw.csv`)
+- **Figure:** `docs/figures/E1_hw_timeline.png`
 - **Hardware Counters:** `RX = 22, TX = 20, DROP = 2, EV_LOST = 0` (`E1 RESULT: ALL PASS`)
 - **Comparison Table (Phase 1 Behavioral Model vs. Phase 2 xsim vs. KR260 FPGA Hardware, in transmission order):**
 
@@ -87,8 +87,8 @@ This document consolidates every post-implementation hardware statistic, experim
 
 ---
 
-### 2.2 Experiment E2: Token-Bucket Shaping Curve (`sw/results/E2_summary.json`)
-- **Figure:** `report_figures/E2_shaping_curve.pdf`
+### 2.2 Experiment E2: Token-Bucket Shaping Curve (`results/E2_summary.json`)
+- **Figure:** `docs/figures/E2_shaping_curve.png`
 - **Setup:** 50 × 1000 B burst on Flow 0 (Class 3, CIR = 100 Mbit/s), comparing $\text{CBS} = 1500\text{ B}$ vs. $\text{CBS} = 3000\text{ B}$.
 
 | Run Name | CIR (Mbit/s) | CBS (B) | Frames | Immediate Burst Frames | Steady-State Gap (ns) | Expected Gap (ns) | Envelope Excess (B) | Golden Mismatches |
@@ -98,8 +98,8 @@ This document consolidates every post-implementation hardware statistic, experim
 
 ---
 
-### 2.3 Experiment E3: CIR / CBS Parametric Sweep (`sw/results/E3_summary.json`)
-- **Figure:** `report_figures/E3_cir_cbs_sweep.pdf`
+### 2.3 Experiment E3: CIR / CBS Parametric Sweep (`results/E3_summary.json`)
+- **Figure:** `docs/figures/E3_cir_cbs_sweep.png`
 - **Setup:** 60 × 1000 B frames per run across $\text{CIR} \in \{50, 100, 200, 500\}\text{ Mbit/s}$ and $\text{CBS} \in \{1500, 3000, 6000\}\text{ B}$.
 
 | Run Name | Configured CIR (Mbit/s) | Configured CBS (B) | Measured Rate (Mbit/s) | Rate Error (%) | Measured Burst (B) | Expected Burst $\lfloor\text{CBS}/1000\rfloor\cdot 1000$ (B) | Envelope Excess (B) | Mismatches |
@@ -119,8 +119,8 @@ This document consolidates every post-implementation hardware statistic, experim
 
 ---
 
-### 2.4 Experiment E4: MaxResidenceTime Sweep (`sw/results/E4_summary.json`)
-- **Figure:** `report_figures/E4_maxres.pdf`
+### 2.4 Experiment E4: MaxResidenceTime Sweep (`results/E4_summary.json`)
+- **Figure:** `docs/figures/E4_maxres.png`
 - **Setup:** 800 Poisson-arrival 1000 B frames per run on Flow 0 (CIR = 100 Mbit/s, CBS = 3000 B) under two offered loads: **90 Mbit/s** (bursty sub-rate traffic) and **150 Mbit/s** (sustained 1.5× overload).
 
 | Offered Load | MaxResidenceTime ($\mu$s) | Frames | Dropped Frames | Drop Ratio (%) | Max Held Time of Sent Frames ($\mu$s) | Bound Satisfied ($\le \text{MaxRes}$) | Mismatches |
@@ -140,8 +140,8 @@ This document consolidates every post-implementation hardware statistic, experim
 
 ---
 
-### 2.5 Experiment E5: Scheduler Group Ordering (`sw/results/E5_summary.json`)
-- **Figure:** `report_figures/E5_groups.pdf`
+### 2.5 Experiment E5: Scheduler Group Ordering (`results/E5_summary.json`)
+- **Figure:** `docs/figures/E5_groups.png`
 - **Setup:** 4 flows × 6 frames = 24 frames (1000 B each, CIR = 100 Mbit/s, CBS = 1500 B; Flows 0, 1 in Class 3 starting at 100/103 $\mu$s; Flows 2, 3 in Class 2 starting at 200/203 $\mu$s).
 
 | Run Name | Group Assignment `[f0, f1, f2, f3]` | Eligibility Overtakes | TX Overtakes | Mean Held Flow 0 / 1 / 2 / 3 ($\mu$s) | Last Eligibility ($\mu$s) | Mismatches |
@@ -152,8 +152,8 @@ This document consolidates every post-implementation hardware statistic, experim
 
 ---
 
-### 2.6 Experiment E6: Mixed Traffic Classes at High Load (`sw/results/E6_summary.json`)
-- **Figure:** `report_figures/E6_latency_per_class.pdf`
+### 2.6 Experiment E6: Mixed Traffic Classes at High Load (`results/E6_summary.json`)
+- **Figure:** `docs/figures/E6_latency_per_class.png`
 - **Setup:** 816 Poisson frames over 5 ms across all 4 classes (aggregate egress link load = **749.0 Mbit/s** on the 1 Gbit/s link):
   - Class 3 (ATS Flow 0, 500 B, CIR = 200 Mbit/s, CBS = 3000 B, MaxRes = 300 $\mu$s, offered 300 Mbit/s)
   - Class 2 (ATS Flow 1, 1000 B, CIR = 100 Mbit/s, CBS = 3000 B, MaxRes = 300 $\mu$s, offered 100 Mbit/s)
@@ -171,8 +171,8 @@ This document consolidates every post-implementation hardware statistic, experim
 
 ---
 
-### 2.7 Experiment E7: Random Traffic & Flow Configurations vs. Golden Model (`sw/results/E7_summary.json`)
-- **Figure:** `report_figures/E7_random_vs_golden.pdf`
+### 2.7 Experiment E7: Random Traffic & Flow Configurations vs. Golden Model (`results/E7_summary.json`)
+- **Figure:** `docs/figures/E7_random_vs_golden.png`
 - **Setup:** 4 random seeds × 1,000 frames = **4,000 frames** with random lengths (64–1500 B), random classes (0–3), random CIR/CBS/MaxRes/Group per flow, and ~15% unconfigured flows.
 
 | Run Name | Seed | Configured Flows (of 16) | Total Frames | Held (Shaped) Frames | Dropped Frames | Golden Model Exact Match | Mismatches |
@@ -185,8 +185,8 @@ This document consolidates every post-implementation hardware statistic, experim
 
 ---
 
-### 2.8 Experiment E8: Processing Latency & Core Throughput (`sw/results/E8_summary.json`)
-- **Figure:** `report_figures/E8_latency_throughput.pdf`
+### 2.8 Experiment E8: Processing Latency & Core Throughput (`results/E8_summary.json`)
+- **Figure:** `docs/figures/E8_latency_throughput.png`
 - **Setup:** 200 back-to-back frames per run with `PACE_EN = 0` and `LINK = 0` (64-bit bus @ 100 MHz = 6.40 Gbit/s theoretical peak).
 
 | Frame Length (B) | Class 0 Min Delay (ns) | Class 3 (ATS) Min Delay (ns) | Class 0 / 3 Median Burst Delay (ns) | Measured Ingress Rate (Gbit/s) | Measured Core Egress Throughput (Gbit/s) | Bus Efficiency (% of 6.4 Gbit/s) |
@@ -212,12 +212,12 @@ This document consolidates every post-implementation hardware statistic, experim
 
 ---
 
-## 3. Guide to All Generated Files (What to Keep & Where)
+## 3. Repository Artifacts & Data Locations
 
-| Location | Files | What to Do With Them |
+| Location | Contents | Purpose |
 |---|---|---|
-| **`d:\Vivado_projects\ATS_RP\sw\results\`** (and mirrored in **`d:\Vivado_projects\ATS_RP\results\`**) | `e1_hw.csv`, 37 `E2_*.csv`..`E8_*.csv` files, and `E2_summary.json`..`E8_summary.json` | **Keep as permanent raw hardware evidence.** Do not delete; `plot_results.py` reads these to regenerate plots at any time, and you can zip them if asked for raw experimental data during evaluation. |
-| **`d:\Vivado_projects\ATS_RP\report_figures\`** (and **`sw\results\figures\`**) | `E1_hw_timeline.pdf/.png` through `E8_latency_throughput.pdf/.png` (8 PDF + 8 PNG figures) | **Ready for the report & presentation.** I already copied all 8 `.pdf` and `.png` plots directly into `report_figures/`, which is in `main.tex`'s `\graphicspath`. In LaTeX we will include the `.pdf` vector files; in PowerPoint (`ATS_Midsem_PPT.pptx`) use the `.png` files. |
-| **`d:\Vivado_projects\ATS_RP\sw\`** | `ats_driver.py`, `ats_golden.py`, `ats_exp.py`, `run_e1.py`, `run_experiments.py`, `run_s2mm.py`, `plot_results.py`, `mock_ats.py`, `test_offline.py`, `README.md` | **Keep in the repository.** These are your Phase 2 PYNQ driver, golden model, hardware test suite, and plotting scripts. |
-| **On the KR260 board (`/root/jupyter_notebooks/ats/`)** | `Untitled.ipynb` (your notebook), `ats.bit`, `ats.hwh` | **Copy back to the PC once (`scp`) for backup:**<br>1. Rename `Untitled.ipynb` in Jupyter to `ats_kr260_experiments.ipynb` and copy it into `d:\Vivado_projects\ATS_RP\sw\` so your executed notebook cells are saved in the repo.<br>2. Keep `ats.bit` and `ats.hwh` backed up (e.g., in `D:\Vivado_projects\ATS_KR260_BD\overlay_backup\`) before adding the System ILA tomorrow. |
+| **`results/`** | `e1_hw.csv`, 46 `E2_*.csv`..`E8_*.csv` logs, and `E2_summary.json`..`E8_summary.json` | Permanent raw KR260 hardware measurement datasets; consumed by `sw/plot_results.py` to regenerate all experiment figures. |
+| **`docs/figures/`** | `ats_architecture.png/.svg`, `kr260_block_design.png/.pdf`, and `E1_hw_timeline.png`..`E8_latency_throughput.png` | Publication-ready architecture diagrams, Vivado block design, and KR260 measurement plots. |
+| **`sw/`** | `ats_driver.py`, `ats_golden.py`, `ats_exp.py`, `run_e1.py`, `run_experiments.py`, `run_s2mm.py`, `plot_results.py`, `mock_ats.py`, `test_offline.py`, `README.md` | PYNQ hardware driver, bit-exact 802.1Qcr golden model, automated experiment suite, plotting utility, and offline CI self-test. |
+| **`rtl/` & `sim/`** | 7 synthesizable Verilog-2001 modules (`ats_axi.v`, `ats_top.v`, `ats_timer.v`, `ats_ingress.v`, `ats_scheduler.v`, `ats_sync_fifo.v`, `ats_tx_select.v`) and 2 self-checking testbenches (`tb_ats_top.v`, `tb_ats_axi.v`) | Core and AXI-wrapped hardware implementation and cycle-accurate RTL verification suite. |
 
