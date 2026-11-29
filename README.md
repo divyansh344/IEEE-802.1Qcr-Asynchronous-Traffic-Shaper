@@ -1,3 +1,7 @@
+> **Team project** — NIT Rourkela final-year project.
+> **My role:** synthesizable Verilog RTL and FPGA prototyping on AMD Kria KR260 (AXI DMA loopback, PYNQ bit-exact verification).
+> **Team:** Manjeet Marandi
+
 # IEEE 802.1Qcr Asynchronous Traffic Shaper (ATS) — RTL Design & FPGA Prototype (AMD Kria KR260)
 
 [![RTL & SW Verification CI](https://github.com/Manjeet-Marandi/Asynchronous_Traffic_Shaper/actions/workflows/ci.yml/badge.svg)](https://github.com/Manjeet-Marandi/Asynchronous_Traffic_Shaper/actions/workflows/ci.yml)
